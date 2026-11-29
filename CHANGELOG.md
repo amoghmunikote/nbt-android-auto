@@ -19,6 +19,18 @@ Versions are named after the build date of the installer payload.
   connection up: 090`) in `knob.log`; the main source also goes to `/fs/ram3/nbt-aa-source`. Nothing is switched.
   To do in the car: select the Apple entry under Multimedia and note its id from `knob.log`; make a call and note
   what the table shows. `NBT_SOURCE_LOG=0` turns it off.
+- **Overlays (valinet's decoder, merged; not car-tested):** `nbt_decoder` is now valinet's version of 2026-11-28 with your
+  F07 placeholder-stream fix kept. New over the picture: a volume / mute popup (shown by default; `decoder.novolume` hides
+  it), a frame-rate counter (file `decoder.showfps`) and the trip-computer box (file `panel-at-start` shows it from the
+  start of a session; `decoder.panelsize` = `full` / `small` / `trip` / `car`). Feeds: `nbt_knob` writes the volume and
+  the cluster's trip data (`NBT_TRIP=0` off), the plugin writes the car's range, tank, temperatures and consumption.
+  There is no iDrive menu for these yet: create the files in `/var/opt/hmi/data/rw/NbtAndroidAutoRT` over SSH.
+- **CarPlay prompts over the radio (off until configured):** while another source than the Apple entry plays, CarPlay's
+  navigation prompts go to `input_stereo_3` over connection `b8` (`nbt_knob` builds it, mutes the main source, removes
+  it again). Switched on by the package file `apple-source` containing the car's source id of the Apple entry (from the
+  `[Source]` lines of `knob.log`); without the file nothing changes.
+- **Session robustness:** a stall of up to 15 s (was 5) freezes the picture instead of ending the session; USB reads wait
+  20 s; pauses are logged as `AA_USB_PAUSE`.
 - The plugin now starts itself when iDrive loads it (`PluginApp::start()`), as in valinet's fork.
 
 ## 2026.11.28 (pre-release)
