@@ -124,6 +124,7 @@ struct stream {
     /* resampling */
     int prev_l, prev_r;
     unsigned pos;
+    int trim_ppm;   /* media in direct mode: the input rate is trimmed to keep the queue level steady (clock drift) */
     /* feedback */
     int started;
     unsigned first_sample;
@@ -135,6 +136,8 @@ struct stream {
 };
 
 static struct stream g_s[3];   /* types 100, 101, 102 */
+static const char* g_fifo_path;   /* NBT_AA_AUDIO_FIFO: the iPod path (no drift trim there: the FIFO's reader buffers) */
+static int g_drift_on = 1;        /* NBT_CP_DRIFT=0 turns the media rate trim off */
 
 int audio_rate(unsigned long long format, int* channels)
 {
@@ -182,7 +185,7 @@ static void resample(struct stream* s, struct queue* q, int l, int r)
         const int ol = s->prev_l + (int)((long long)(l - s->prev_l) * s->pos / RATE);
         const int orr = s->prev_r + (int)((long long)(r - s->prev_r) * s->pos / RATE);
         q_push(q, ol, orr);
-        s->pos += (unsigned)s->rate;
+        s->pos += (unsigned)((long long)s->rate * (1000000 + s->trim_ppm) / 1000000);
     }
     s->pos -= RATE;
     s->prev_l = l;
@@ -235,6 +238,16 @@ static void* stream_thread(void* arg)
         }
         frames = m / (2u * (unsigned)s->channels);
         pthread_mutex_lock(&g_m);
+        if (s->queue == Q_MEDIA && !g_fifo_path && g_drift_on && !g_q[Q_MEDIA].waiting) {
+            /* The car's audio clock and the iPhone's differ by up to about 0.8 % (DiPlay saw a unit that played 0.76 % fast and
+             * ran dry every 70 s): a queue above its target level means we get more than the car takes, so the input rate is
+             * raised a little (fewer output frames), below it lowered. At most 1.5 %, smoothed over many packets. */
+            const long long err = (long long)g_q[Q_MEDIA].count - (long long)(RATE / 10);
+            long long want = err * 250000 / RATE;
+            if (want > 15000) want = 15000;
+            if (want < -15000) want = -15000;
+            s->trim_ppm += (int)((want - s->trim_ppm) / 64);
+        }
         for (i = 0; i < frames; ++i) {
             const short* f = (const short*)(pcm + i * 2 * s->channels);
             resample(s, &g_q[s->queue], f[0], s->channels > 1 ? f[1] : f[0]);
@@ -243,7 +256,8 @@ static void* stream_thread(void* arg)
         pthread_mutex_unlock(&g_m);
         if (ms_now() - last_log > 30000) {
             last_log = ms_now();
-            say("audio %d: %llu packets, %llu not authentic, %llu lost", s->type, s->packets, s->bad, s->lost);
+            say("audio %d: %llu packets, %llu not authentic, %llu lost, rate trim %d ppm", s->type, s->packets, s->bad, s->lost,
+                s->trim_ppm);
         }
     }
     return 0;
@@ -491,7 +505,6 @@ static void raise_priority(void)
  * service's sound program reads (nbt_aa_wms = "iPod over Bluetooth", or nbt_a2i_play), 48 kHz stereo as for Android
  * Auto. Frames go out as they come and nothing while the iPhone is silent; what the reader does not take is dropped,
  * as oneplus_native does. One write stays below PIPE_BUF, so it is taken whole or not at all. */
-static const char* g_fifo_path;
 static int g_fifo = -1;
 
 static void fifo_pump(void)
@@ -623,6 +636,7 @@ int audio_start(void)
     if (g_running)
         return 0;
     g_fifo_path = getenv("NBT_AA_AUDIO_FIFO");
+    g_drift_on = !(getenv("NBT_CP_DRIFT") && getenv("NBT_CP_DRIFT")[0] == '0');
     if (g_fifo_path) {   /* no reserve: the reader of the FIFO buffers; prompts are mixed in (g_elsewhere stays 0) */
         q_init(&g_q[Q_MEDIA], "media", RATE * 2, 0);
         q_init(&g_q[Q_PROMPT], "prompts", RATE * 3, 0);
