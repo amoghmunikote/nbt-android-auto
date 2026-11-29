@@ -73,6 +73,9 @@ static long long ms(void)
  *   bt-audio              the user's switch (boot.sh copies it from the package directory)
  *   audio-route.failed    the last route build was refused / not answered (RAM: until the next reboot)
  *   no audioconn / liba2i_client.so on this NBT
+ * Variant: the package file usb-sound.f6 builds connection 0xf6 (a main source, built without a medium, A2I
+ * input_stereo_1: valinet, car-tested on an F30) instead of 0xb8: the car switches to it like to a source and keeps
+ * it; guidance is mixed into the same stream. Not tried on this user's car.
  * Evaluated before every session; docs: car-docs SOUND-WITHOUT-BLUETOOTH.md. */
 static unsigned long audio_conn; /* connection built for the current session, 0 = none */
 static char saved_drop[32], saved_fifo[96];
@@ -81,6 +84,7 @@ static int saved_env;
 static void set_audio_mode(int carplay)
 {
     const char* why = 0;
+    int use_f6;
     if (!saved_env) { /* what the normal path set up (the service's own settings), restored when this session is not usb-sound */
         const char* d = getenv("NBT_SDR_DROP");
         const char* f = getenv("NBT_AA_AUDIO_FIFO");
@@ -111,15 +115,17 @@ static void set_audio_mode(int carplay)
         audio_conn = 0;
         return;
     }
-    printf("audio: Android Auto over USB, connection 0xb8 (usb-sound)\n");
+    use_f6 = !access("usb-sound.f6", F_OK);
+    printf("audio: Android Auto over USB, connection %s (usb-sound)\n", use_f6 ? "0xf6" : "0xb8");
     setenv("NBT_AUDIO_MODE", "browser", 1);
     setenv("NBT_SDR_DROP", "2,4", 1); /* keep the media sink (ch 9) */
-    setenv("NBT_BROWSER_CONN", "0xb8", 1);
+    setenv("NBT_BROWSER_CONN", use_f6 ? "0xf6" : "0xb8", 1);
+    setenv("NBT_A2I_ENDPOINT", use_f6 ? "input_stereo_1" : "input_stereo_3", 1);
     setenv("NBT_AUDIOCONN", RUNTIME_DIR "/audioconn", 1);
     setenv("NBT_AUDIOCONN_RETRIES", "2", 1); /* a car that refuses the route goes back to the normal path from the next session */
     unsetenv("NBT_AA_AUDIO_FIFO"); /* the session's own FIFO path (nbt_a2i_play / nbt_aa_wms) is not used */
     close(open(RUNTIME_DIR "/aa-usb-sound", O_WRONLY | O_CREAT, 0644));
-    audio_conn = 0xb8;
+    audio_conn = use_f6 ? 0xf6 : 0xb8;
 }
 
 /* After a session: connection 0xb8 is an interrupting source (radio / Bluetooth paused while it is built). If

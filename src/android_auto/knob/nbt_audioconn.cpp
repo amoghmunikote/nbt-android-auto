@@ -131,8 +131,8 @@ int main(int argc, char** argv) {
         if (end == argv[2] || *end || conn == 0 || conn > 0xffff) return usage(argv[0]);
     } else return usage(argv[0]);
     const char* any = getenv("NBT_AUDIOCONN_ANY");
-    if (op != 'l' && !(any && !strcmp(any, "1")) && !cm::isBrowserConn(conn)) {
-        fprintf(stderr, "connection 0x%lx refused: only the browser connections 0xb8..0xba are allowed\n", conn);
+    if (op != 'l' && !(any && !strcmp(any, "1")) && !cm::isAudioRouteConn(conn)) {
+        fprintf(stderr, "connection 0x%lx refused: only 0xb8..0xba and 0xf6 are allowed\n", conn);
         return 2;
     }
     g_list = op == 'l';

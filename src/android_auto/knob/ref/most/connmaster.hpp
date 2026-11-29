@@ -20,6 +20,9 @@ const uint8_t  kOpStartResultAck = 0x6, kOpGet = 0x1, kOpResultAck = 0xD, kOpErr
 // The browser audio connections (EAudioSource 0x53/0x54/0x55 -> ConnID, table 0x9879224): front, rear 1, rear 2.
 const uint16_t kConnBrowserFront = 0xB8;
 inline bool isBrowserConn(unsigned long c) { return c == 0xB8 || c == 0xB9 || c == 0xBA; }
+// Connections nbt_audioconn may build: the browser ones, and f6 (valinet: a main source built without a medium, A2I
+// input_stereo_1; the usb-sound.f6 variant).
+inline bool isAudioRouteConn(unsigned long c) { return isBrowserConn(c) || c == 0xF6; }
 
 // Build (build=true) or remove a connection: StartResultAck, payload big-endian { u16 senderHandle, u16 connId }.
 // dst / inst come from the DSYSMOSTServer registry; src 0 and hdrTag 0xFFFF are filled in by Client::send.

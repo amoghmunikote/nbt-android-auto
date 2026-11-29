@@ -66,6 +66,7 @@ int main() {
     CHECK(cm::resultAckHandle(ack, 1) == -1);
 
     CHECK(cm::isBrowserConn(0xB8) && cm::isBrowserConn(0xBA));
+    CHECK(cm::isAudioRouteConn(0xF6) && cm::isAudioRouteConn(0xB8) && !cm::isAudioRouteConn(0xF9) && !cm::isAudioRouteConn(0));
     CHECK(!cm::isBrowserConn(0xC7) && !cm::isBrowserConn(0x36) && !cm::isBrowserConn(0));
 
     printf(failures ? "test_connmaster: %d FAILED\n" : "test_connmaster: all passed%.0d\n", failures);

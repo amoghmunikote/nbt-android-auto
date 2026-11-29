@@ -35,7 +35,8 @@ Versions are named after the build date of the installer payload.
   upstream repo by manakievska-source, car-tested there on an F07 and an X5 F15). No title, cover or skip keys, the radio
   is interrupted while it plays, the iPod entry is not offered for such a session (`nbt_ipod_tap` looks at
   `aa-usb-sound`). CarPlay keeps the iPod path; a refused route (`audio-route.failed`) or `bt-audio` falls back for the
-  next session. Off by default: nothing changes without the file.
+  next session. Off by default: nothing changes without the file. Variant `usb-sound.f6`: the same, but connection `0xf6`
+  (a main source, A2I `input_stereo_1`, as valinet's fork) instead of `0xb8`; `audioconn` accepts `f6` too. Not car-tested.
 - **60 fps (opt-in):** the package file `decoder.60fps` makes the session ask the phone for 60 pictures a second
   instead of 30 (patch 0004, valinet). Default unchanged; may load the head unit's CPU more.
 - **Session robustness:** a stall of up to 15 s (was 5) freezes the picture instead of ending the session; USB reads wait
