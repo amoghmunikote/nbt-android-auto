@@ -693,10 +693,10 @@ void mapDemo(long seconds, unsigned a) {
     clearInst(a); visible(a, false); visible(kArea, false);
 }
 
-// ---- 6WA cluster + head-up display (--hud f15 | f20) --------------------------------------------------------------------
+// ---- 6WA cluster + head-up display (--hud f15) --------------------------------------------------------------------
 // The 6WA cluster (extended, with HUD) has another layout than the 6WB above: one panel, three text fields, a main
 // picture and a distance bar; the HUD shows the same terminal. Handles are the ones the factory navigation uses on these
-// clusters (F20: Sq00ky's NBT-AAD, issue 52 capture; F15: issues 303 / 326 of that project, read from the factory traffic).
+// clusters (F15: issues 303 / 326 of Sq00ky's NBT-AAD, read from the factory traffic).
 // Only handles, geometry and the order of the calls are taken as facts about the cluster; the drawing code is our own.
 // Texts are UTF-16BE ASCII: [handle][00][chars][0000]. The picture is filled polygons; colour index 4 is the factory's.
 // Untested on a car: a car with a HUD has to check it (parked, ignition on, HUD switched on).
@@ -706,7 +706,6 @@ struct HudProf {
     bool single, panelFirst; uint8_t fill;
 };
 const HudProf kHudF15 = { "f15", 0x01, 0x0C, 0x10, 0x0D, 0x04, 0x05, 0x13, 35, 20, 136, 110, true, true, 4 };
-const HudProf kHudF20 = { "f20", 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0,    70, 20, 170, 120, false, false, 4 };
 std::vector<uint8_t> hudText(unsigned h, const std::string& s) {
     std::vector<uint8_t> b; put16(b, h); b.push_back(0);
     size_t n = 0;
@@ -820,7 +819,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--bench2")) doBench2 = true;
         else if (!strcmp(argv[i], "--mapdemo")) doMapDemo = true;   // with --seconds
         else if (!strcmp(argv[i], "--mapinst") && i + 1 < argc) mapInst = (unsigned)strtoul(argv[++i], 0, 16);   // bitmap throughput test (car parked, no route)
-        else if (!strcmp(argv[i], "--hud") && i + 1 < argc) { ++i; hudSel = !strcmp(argv[i], "f15") ? &kHudF15 : !strcmp(argv[i], "f20") ? &kHudF20 : 0; if (!hudSel) { fprintf(stderr, "--hud f15|f20\n"); return 2; } }   // 6WA cluster + HUD
+        else if (!strcmp(argv[i], "--hud") && i + 1 < argc) { ++i; hudSel = !strcmp(argv[i], "f15") ? &kHudF15 : 0; if (!hudSel) { fprintf(stderr, "--hud f15\n"); return 2; } }   // 6WA cluster + HUD
         else if (!strcmp(argv[i], "--demo")) demo = true;   // fixed test data instead of the phone (with --seconds)
         else if (!strcmp(argv[i], "--bmp") && i + 3 < argc) {   // --bmp VARIANT INST(hex) ROAD   e.g. --bmp 1 18 A66
             bmpVariant = atoi(argv[++i]); bmpInst = (unsigned)strtoul(argv[++i], 0, 16); bmpRoad = argv[++i];
