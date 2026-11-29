@@ -153,9 +153,14 @@ void text(unsigned inst, const std::string& iso) {
 struct Pt { int x, y; };
 unsigned g_item = 0x80;
 unsigned g_inst = kDraw;                             // instance the polygons go to
+struct HudProf;
+const HudProf* g_hudProf = 0;
+double g_hsx = 1, g_hsy = 1, g_hox = 0, g_hoy = 0;
 void polyline(const std::vector<Pt>& p, int type) {
-    std::vector<uint8_t> b; put16(b, g_inst); put16(b, g_item++); b.push_back((uint8_t)type); b.push_back((uint8_t)p.size());
-    for (size_t i = 0; i < p.size(); ++i) { put16(b, p[i].x); put16(b, p[i].y); }
+    std::vector<uint8_t> b; put16(b, g_inst); put16(b, g_item++);
+    if (g_hudProf && g_hsx != 1) type = 3;                // 6WA head-up display: filled shapes, scaled into the glyph box (runHud)
+    b.push_back((uint8_t)type); b.push_back((uint8_t)p.size());
+    for (size_t i = 0; i < p.size(); ++i) { put16(b, (int)(p[i].x * g_hsx + g_hox + 0.5)); put16(b, (int)(p[i].y * g_hsy + g_hoy + 0.5)); }
     send(0x21D, b);
 }
 const double kPi = 3.14159265358979;
@@ -687,11 +692,126 @@ void mapDemo(long seconds, unsigned a) {
     printf("[mapdemo] %d frames in %lld ms = %.2f frames/s\n", frames, dt, dt > 0 ? frames * 1000.0 / dt : 0.0);
     clearInst(a); visible(a, false); visible(kArea, false);
 }
+
+// ---- 6WA cluster + head-up display (--hud f15 | f20) --------------------------------------------------------------------
+// The 6WA cluster (extended, with HUD) has another layout than the 6WB above: one panel, three text fields, a main
+// picture and a distance bar; the HUD shows the same terminal. Handles are the ones the factory navigation uses on these
+// clusters (F20: Sq00ky's NBT-AAD, issue 52 capture; F15: issues 303 / 326 of that project, read from the factory traffic).
+// Only handles, geometry and the order of the calls are taken as facts about the cluster; the drawing code is our own.
+// Texts are UTF-16BE ASCII: [handle][00][chars][0000]. The picture is filled polygons; colour index 4 is the factory's.
+// Untested on a car: a car with a HUD has to check it (parked, ignition on, HUD switched on).
+struct HudProf {
+    const char* name; unsigned frame, street, dist, unit, bufA, bufB, bar;
+    int gx0, gy0, gx1, gy1;                              // where the arrow goes
+    bool single, panelFirst; uint8_t fill;
+};
+const HudProf kHudF15 = { "f15", 0x01, 0x0C, 0x10, 0x0D, 0x04, 0x05, 0x13, 35, 20, 136, 110, true, true, 4 };
+const HudProf kHudF20 = { "f20", 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0,    70, 20, 170, 120, false, false, 4 };
+std::vector<uint8_t> hudText(unsigned h, const std::string& s) {
+    std::vector<uint8_t> b; put16(b, h); b.push_back(0);
+    size_t n = 0;
+    for (size_t i = 0; i < s.size() && n < 32; ++i) { unsigned char c = (unsigned char)s[i]; if (c < 0x20 || c > 0x7e) continue; b.push_back(0); b.push_back(c); ++n; }
+    b.push_back(0); b.push_back(0);
+    return b;
+}
+// ISO-8859-15 street -> ASCII (umlauts and sharp s spelled out, other letters without their accent or a space)
+std::string asciiStreet(const std::string& iso) {
+    std::string o;
+    for (size_t i = 0; i < iso.size(); ++i) {
+        const unsigned char c = (unsigned char)iso[i];
+        if (c >= 0x20 && c < 0x7f) { o += (char)c; continue; }
+        switch (c) {
+            case 0xC4: o += "Ae"; break; case 0xD6: o += "Oe"; break; case 0xDC: o += "Ue"; break;
+            case 0xE4: o += "ae"; break; case 0xF6: o += "oe"; break; case 0xFC: o += "ue"; break; case 0xDF: o += "ss"; break;
+            default: if (c >= 0xC0 && c <= 0xC5) o += 'A'; else if (c >= 0xE0 && c <= 0xE5) o += 'a'; else if (c >= 0xC8 && c <= 0xCB) o += 'E';
+                     else if (c >= 0xE8 && c <= 0xEB) o += 'e'; else if (c >= 0xEC && c <= 0xEF) o += 'i'; else o += ' ';
+        }
+    }
+    return o;
+}
+void hudVis(unsigned h, bool on) { if (h) visible(h, on); }
+void hudDrawPicture(const HudProf& p, unsigned target, const Nav& n) {
+    clearInst(target);
+    colour(target, p.fill); lineWidth(target, 3);
+    // the arrow code draws into a 172 x 140 box (x 30..202, y 10..150) through polyline(): scale it into the glyph box
+    const double sx = (p.gx1 - p.gx0) / 172.0, sy = (p.gy1 - p.gy0) / 140.0, sc = sx < sy ? sx : sy;
+    g_hsx = g_hsy = sc; g_hox = p.gx0 + ((p.gx1 - p.gx0) - 172 * sc) / 2 - 30 * sc; g_hoy = p.gy0 + ((p.gy1 - p.gy0) - 140 * sc) / 2 - 10 * sc;
+    g_inst = target; g_item = 0x80; g_dy = 0;
+    drawManeuver(n.type, n.hasAngle, n.angle, n.exits);
+    g_hsx = g_hsy = 1; g_hox = g_hoy = 0; g_inst = kDraw;
+}
+void runHud(const HudProf& p, bool demo, long seconds) {
+    g_hudProf = &p;
+    printf("[hud] profile %s: panel %02X street %02X distance %02X unit %02X buffers %02X/%02X bar %02X\n", p.name, p.frame, p.street, p.dist, p.unit, p.bufA, p.bufB, p.bar);
+    const long long t0 = nowMs();
+    bool shown = false; unsigned vis = p.bufB; int drawn = -1000; long long drawnAngle = -999; std::string drawnExits;
+    std::string sStreet = "\x01", sDist = "\x01", sUnit = "\x01"; int lastBar = -1; unsigned lastBmw = 0; long long lastKeep = 0;
+    while (!g_stop && (!seconds || nowMs() - t0 < seconds * 1000LL)) {
+        const long long t = nowMs();
+        Nav n; bool haveNav;
+        if (demo) {
+            n = Nav(); haveNav = true; n.mtime = (long)time(0); n.status = 1; n.type = 8; n.unit = 1; n.type2 = -1;
+            n.dist = 800 - ((t - t0) / 1000 * 25) % 800; char d[16]; snprintf(d, sizeof(d), "%lld", n.dist); n.distText = d; n.road = "Hauptstrasse";
+        } else haveNav = readNav(n);
+        const bool fresh = haveNav && time(0) - n.mtime < 15;
+        const bool bmw = t < g_bmwUntil;
+        if (g_bmwResults != lastBmw) { if (!bmw || shown) printf("[hud] iDrive navigation draws: yielding\n"); lastBmw = g_bmwResults; }
+        const bool want = !bmw && fresh && (n.status == 1 || n.status == 3) && (demo || aaRunning());
+        std::string street = asciiStreet(fitStreet(toIso(n.road)));
+        std::string dist = n.distText; for (size_t i = 0; i < dist.size(); ++i) if (dist[i] == ',') dist[i] = '.'; if (dist.size() > 5) dist = dist.substr(0, 5);
+        const std::string unit = unitText(n.unit);
+        if (want) {
+            const bool changed = !shown || n.type != drawn || (n.hasAngle ? n.angle : -999) != drawnAngle || n.exits != drawnExits;
+            const bool keep = shown && t - lastKeep > 5000;            // the panel is put on again now and then (it times out)
+            if (!shown) printf("[hud] show (AA navigation active)\n");
+            if (changed) {
+                printf("[hud] arrow: type %d (%lld m), street '%s'\n", n.type, n.dist, street.c_str());
+                const unsigned target = p.single || vis == p.bufA ? p.bufB : p.bufA;
+                hudDrawPicture(p, target, n);
+                if (p.single) { if (!shown) { hudVis(p.bufA, false); hudVis(target, true); } }
+                else { std::vector<uint8_t> b; put16(b, vis); put16(b, target); send(0x20E, b); clearInst(vis); vis = target; }
+                if (p.panelFirst) { hudVis(p.frame, true); usleep(80000); }
+                if (!shown) { hudVis(p.street, true); hudVis(p.dist, true); hudVis(p.unit, true); }
+                drawn = n.type; drawnAngle = n.hasAngle ? n.angle : -999; drawnExits = n.exits;
+                sStreet = sDist = sUnit = "\x01";
+                if (!p.panelFirst) hudVis(p.frame, true);
+                shown = true; lastKeep = t;
+            } else if (keep) { hudVis(p.frame, true); lastKeep = t; }
+            if (street != sStreet) { send(0x210, hudText(p.street, street)); sStreet = street; }
+            if (dist != sDist) { send(0x210, hudText(p.dist, dist)); sDist = dist; }
+            if (unit != sUnit) { send(0x210, hudText(p.unit, unit)); sUnit = unit; }
+            if (p.bar) {
+                if (n.dist >= 0 && n.dist < kNear) {
+                    const int v = (int)(n.dist * 255 / kNear);
+                    if (lastBar < 0 || abs(v - lastBar) >= 4) {
+                        std::vector<uint8_t> b; put16(b, p.bar); b.push_back(0); b.push_back(0); b.push_back(0); b.push_back((uint8_t)v); b.push_back(2); send(0x227, b);
+                        if (lastBar < 0) hudVis(p.bar, true);
+                        lastBar = v;
+                    }
+                } else if (lastBar >= 0) { hudVis(p.bar, false); lastBar = -1; }
+            }
+        } else if (shown) {
+            if (!bmw) {
+                printf("[hud] hide\n");
+                clearInst(p.bufB); if (!p.single) clearInst(p.bufA);
+                hudVis(p.bar, false); hudVis(p.street, false); hudVis(p.dist, false); hudVis(p.unit, false); hudVis(p.frame, false);
+            } else printf("[hud] handing the display to the iDrive navigation\n");
+            shown = false; drawn = -1000; lastBar = -1;
+        }
+        usleep(250000);
+    }
+    if (shown && !(nowMs() < g_bmwUntil)) {
+        clearInst(p.bufB); if (!p.single) clearInst(p.bufA);
+        hudVis(p.bar, false); hudVis(p.street, false); hudVis(p.dist, false); hudVis(p.unit, false); hudVis(p.frame, false);
+        usleep(300000);
+    }
+}
 }
 
 int main(int argc, char** argv) {
     long seconds = 0;
     bool demo = false, frames = false, doBench = false, doBench2 = false, doMapDemo = false; unsigned mapInst = 0x21;
+    const HudProf* hudSel = 0;
     int bmpVariant = -1; unsigned bmpInst = 0x18; std::string bmpRoad = "A66";
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--seconds") && i + 1 < argc) seconds = atol(argv[++i]);
@@ -700,6 +820,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--bench2")) doBench2 = true;
         else if (!strcmp(argv[i], "--mapdemo")) doMapDemo = true;   // with --seconds
         else if (!strcmp(argv[i], "--mapinst") && i + 1 < argc) mapInst = (unsigned)strtoul(argv[++i], 0, 16);   // bitmap throughput test (car parked, no route)
+        else if (!strcmp(argv[i], "--hud") && i + 1 < argc) { ++i; hudSel = !strcmp(argv[i], "f15") ? &kHudF15 : !strcmp(argv[i], "f20") ? &kHudF20 : 0; if (!hudSel) { fprintf(stderr, "--hud f15|f20\n"); return 2; } }   // 6WA cluster + HUD
         else if (!strcmp(argv[i], "--demo")) demo = true;   // fixed test data instead of the phone (with --seconds)
         else if (!strcmp(argv[i], "--bmp") && i + 3 < argc) {   // --bmp VARIANT INST(hex) ROAD   e.g. --bmp 1 18 A66
             bmpVariant = atoi(argv[++i]); bmpInst = (unsigned)strtoul(argv[++i], 0, 16); bmpRoad = argv[++i];
@@ -712,6 +833,7 @@ int main(int argc, char** argv) {
     for (int w = 0; w < 50 && g_most.state() != nbt::most::kUp && !g_stop; ++w) usleep(100000);
     if (g_most.state() != nbt::most::kUp) { printf("[cluster] MOST link not up\n"); return 3; }
     printf("[cluster] v2 up, own device 0x%04X\n", g_most.deviceId());
+    if (hudSel) { runHud(*hudSel, demo, seconds); printf("[hud] end\n"); fflush(stdout); _exit(0); }
     if (doBench) { bench(); fflush(stdout); _exit(0); }
     if (doBench2) { bench2(); fflush(stdout); _exit(0); }
     if (doMapDemo) { mapDemo(seconds ? seconds : 40, mapInst); fflush(stdout); _exit(0); }

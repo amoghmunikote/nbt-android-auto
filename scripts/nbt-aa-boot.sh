@@ -121,7 +121,10 @@ if test -f $P/nbt_cluster -a ! -e $P/cluster-off; then
   slay nbt_cluster 2>/dev/null
   sleep 1
   cp $P/nbt_cluster $R/nbt_cluster && chmod 700 $R/nbt_cluster
-  (cd $R; LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib ./nbt_cluster </dev/null > /fs/ram3/nbt-cluster.log 2>&1 &)
+  # 6WA cluster with head-up display: touch $P/hud-f15 (F15 layout) or $P/hud-f20 (F20 layout); without it the 6WB drawing
+  HUDARG=''
+  if test -e $P/hud-f15; then HUDARG='--hud f15'; elif test -e $P/hud-f20; then HUDARG='--hud f20'; fi
+  (cd $R; LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib ./nbt_cluster $HUDARG </dev/null > /fs/ram3/nbt-cluster.log 2>&1 &)
   echo 'cluster guidance started'
 fi
 
