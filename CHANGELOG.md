@@ -33,6 +33,13 @@ Versions are named after the build date of the installer payload.
   82/02 what they are (reads only, logs every FBlock 0x82 message); package files `hud-probe` and `trace-most` (now with a
   number of seconds) collect that in the car; `--inst` / `--dev` (files `hud-inst` / `hud-dev`) can draw into another
   instance, for tests with the car parked. Procedure: car-docs `HUD.md`.
+- **Android Auto sound over USB without Bluetooth (opt-in `usb-sound`, not car-tested here):** the package file `usb-sound`
+  makes Android Auto sessions play the phone's music, navigation voice and system sounds through the NBT-AAD
+  browser-audio mixer into the A2I output `input_stereo_3`, with connection `0xb8` built by `audioconn` (PR #6 of the
+  upstream repo by manakievska-source, car-tested there on an F07 and an X5 F15). No title, cover or skip keys, the radio
+  is interrupted while it plays, the iPod entry is not offered for such a session (`nbt_ipod_tap` looks at
+  `aa-usb-sound`). CarPlay keeps the iPod path; a refused route (`audio-route.failed`) or `bt-audio` falls back for the
+  next session. Off by default: nothing changes without the file.
 - **60 fps (opt-in):** the package file `decoder.60fps` makes the session ask the phone for 60 pictures a second
   instead of 30 (patch 0004, valinet). Default unchanged; may load the head unit's CPU more.
 - **Session robustness:** a stall of up to 15 s (was 5) freezes the picture instead of ending the session; USB reads wait

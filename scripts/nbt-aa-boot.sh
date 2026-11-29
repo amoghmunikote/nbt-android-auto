@@ -57,6 +57,12 @@ touch $R/hw.mode
 # optional sharper picture: phone sends 1280x720 (touch $P/res720 to enable, rm to go back to 800x480)
 rm -f $R/res720
 if test -e $P/res720; then touch $R/res720; echo 'res720 on'; fi
+# Android Auto sound over USB without Bluetooth (usb-sound, off by default; PR #6 of the upstream repo): audioconn builds
+# the car's browser connection 0xb8. touch $P/usb-sound to switch it on, $P/bt-audio to force the normal path again.
+rm -f $R/audioconn $R/usb-sound $R/bt-audio $R/aa-usb-sound
+if test -f $P/audioconn; then cp $P/audioconn $R/audioconn && chmod 700 $R/audioconn; fi
+if test -e $P/usb-sound; then touch $R/usb-sound; echo 'audio: usb-sound requested (Android Auto sessions without the iPod path)'; fi
+if test -e $P/bt-audio; then touch $R/bt-audio; fi
 rm -f $R/wal.args $R/shadow.path
 # the plugin page exists: the phone is only switched after the page was opened once
 if test -e /fs/ram3/nbt-aa-hidden -o -e /fs/ram3/nbt-aa-request; then touch $R/gate.mode; fi

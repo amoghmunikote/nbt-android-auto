@@ -274,6 +274,11 @@ static int session_on(void)
                      !strncmp(line + 6, "connecting", 10);
         if (f)
             fclose(f);
+        /* usb-sound (native_service, PR #6): this Android Auto session plays over USB through the browser audio route, so
+         * the Bluetooth connection must not become our iPod (the entry would be silent) */
+        snprintf(path, sizeof(path), "%s/aa-usb-sound", g_run);
+        if (on && !access(path, F_OK))
+            on = 0;
     }
     r = on;
     pthread_mutex_unlock(&lock);

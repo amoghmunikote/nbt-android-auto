@@ -63,6 +63,80 @@ static long long ms(void)
     return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
+/* Android Auto sound over USB without Bluetooth ("usb-sound", from PR #6 of the upstream repo by manakievska-source,
+ * car-tested there on an F07 and on an X5 F15). OFF by default: the package file usb-sound switches it on, for Android
+ * Auto sessions only (CarPlay keeps the iPod path). The phone's media, guidance and system sound then go through the
+ * NBT-AAD browser-audio mixer (aa_audio.cpp, audio_a2i/asound_device.cpp) into the A2I endpoint input_stereo_3, and
+ * audioconn (nbt_audioconn) asks the car's ConnectionMaster for connection 0xb8 (the browser: interrupting, it mutes the
+ * radio while it is built). No title, cover or skip keys in iDrive in this mode, the iPod entry is not offered for it
+ * (nbt_ipod_tap looks at aa-usb-sound). Back to the normal path for a session when:
+ *   bt-audio              the user's switch (boot.sh copies it from the package directory)
+ *   audio-route.failed    the last route build was refused / not answered (RAM: until the next reboot)
+ *   no audioconn / liba2i_client.so on this NBT
+ * Evaluated before every session; docs: car-docs SOUND-WITHOUT-BLUETOOTH.md. */
+static unsigned long audio_conn; /* connection built for the current session, 0 = none */
+static char saved_drop[32], saved_fifo[96];
+static int saved_env;
+
+static void set_audio_mode(int carplay)
+{
+    const char* why = 0;
+    if (!saved_env) { /* what the normal path set up (the service's own settings), restored when this session is not usb-sound */
+        const char* d = getenv("NBT_SDR_DROP");
+        const char* f = getenv("NBT_AA_AUDIO_FIFO");
+        snprintf(saved_drop, sizeof(saved_drop), "%s", d ? d : "");
+        snprintf(saved_fifo, sizeof(saved_fifo), "%s", f ? f : "");
+        saved_env = 1;
+    }
+    if (carplay)
+        why = "CarPlay session";
+    else if (access("usb-sound", F_OK))
+        why = "no usb-sound file";
+    else if (!access("bt-audio", F_OK))
+        why = "bt-audio switch";
+    else if (!access("audio-route.failed", F_OK))
+        why = "audio route failed earlier (audio-route.failed)";
+    else if (access("audioconn", X_OK))
+        why = "no audioconn program";
+    else if (access("/opt/sys/lib/liba2i_client.so", F_OK))
+        why = "no /opt/sys/lib/liba2i_client.so on this NBT";
+    if (why) {
+        if (strcmp(why, "no usb-sound file") && strcmp(why, "CarPlay session"))
+            printf("audio: normal path (%s)\n", why);
+        setenv("NBT_AUDIO_MODE", "bt", 1);
+        if (saved_drop[0]) setenv("NBT_SDR_DROP", saved_drop, 1); else unsetenv("NBT_SDR_DROP");
+        if (saved_fifo[0]) setenv("NBT_AA_AUDIO_FIFO", saved_fifo, 1); else unsetenv("NBT_AA_AUDIO_FIFO");
+        unsetenv("NBT_AUDIOCONN");
+        unlink(RUNTIME_DIR "/aa-usb-sound");
+        audio_conn = 0;
+        return;
+    }
+    printf("audio: Android Auto over USB, connection 0xb8 (usb-sound)\n");
+    setenv("NBT_AUDIO_MODE", "browser", 1);
+    setenv("NBT_SDR_DROP", "2,4", 1); /* keep the media sink (ch 9) */
+    setenv("NBT_BROWSER_CONN", "0xb8", 1);
+    setenv("NBT_AUDIOCONN", RUNTIME_DIR "/audioconn", 1);
+    setenv("NBT_AUDIOCONN_RETRIES", "2", 1); /* a car that refuses the route goes back to the normal path from the next session */
+    unsetenv("NBT_AA_AUDIO_FIFO"); /* the session's own FIFO path (nbt_a2i_play / nbt_aa_wms) is not used */
+    close(open(RUNTIME_DIR "/aa-usb-sound", O_WRONLY | O_CREAT, 0644));
+    audio_conn = 0xb8;
+}
+
+/* After a session: connection 0xb8 is an interrupting source (radio / Bluetooth paused while it is built). If
+ * oneplus_native ended without removing it (crash, kill, unplugged mid-song), remove it here. nbt_audioconn keeps
+ * audio-route.built while a granted build has not been removed. */
+static void audio_route_cleanup(void)
+{
+    char cmd[160];
+    int r;
+    if (access("audio-route.built", F_OK) || access("audioconn", X_OK))
+        return;
+    snprintf(cmd, sizeof(cmd), "./audioconn -r 0x%lx >> audioconn-cleanup.log 2>&1", audio_conn ? audio_conn : 0xb8UL);
+    r = system(cmd);
+    if (r)
+        unlink("audio-route.built"); /* do not retry forever; the log keeps the answer */
+}
+
 /* ---- child processes ------------------------------------------------------------------------------------------- */
 
 typedef struct {
@@ -1004,6 +1078,7 @@ int main(int argc, char** argv)
                 sleep(2);
                 continue;
             }
+            set_audio_mode(1); /* CarPlay keeps the iPod sound path whatever usb-sound says */
             snprintf(cpname, sizeof(cpname), "carplay-%u.log", session);
             setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
             carplay = spawn(cpargv, 0, cpname);
@@ -1138,12 +1213,16 @@ int main(int argc, char** argv)
                           : live ? alive(&http)
                                  : (!access("http.ready", F_OK) && alive(&decoder) && alive(&http)))) {
             char* args[] = {"./oneplus_native", "--capture-video", bus_text, device_text, 0};
+            set_audio_mode(0); /* per session: usb-sound or the normal sound path */
             snprintf(bus_text, sizeof(bus_text), "%d", bus);
             snprintf(device_text, sizeof(device_text), "%d", device);
             {
                 char capname[40];
                 snprintf(capname, sizeof(capname), "capture-%u.log", session);
+                /* /opt/sys/lib last: liba2i_client.so (A2I audio output of usb-sound) and what it links */
+                setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH ":/opt/sys/lib", 1);
                 capture = spawn(args, 0, capname);
+                setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
             }
             report("running", session);
             {
@@ -1206,6 +1285,7 @@ int main(int argc, char** argv)
         if (center)
             hmi_visible();
         end(&capture);
+        audio_route_cleanup();
         if (!live)
             end(&http);
         {
@@ -1241,6 +1321,7 @@ done:
     if (center)
         hmi_visible();
     end(&capture);
+    audio_route_cleanup();
     end(&http);
     end(&decoder);
     end(&frames);

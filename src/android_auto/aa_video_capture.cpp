@@ -17,6 +17,7 @@
 #include "aa_session.hpp"
 #include "h264_sps_timing.hpp"
 #include "aa_mic.hpp"
+#include "aa_audio.hpp"
 #include <sys/socket.h>
 #include <sys/select.h>
 #include <sys/stat.h>
@@ -1163,6 +1164,9 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         // car microphone to the phone while it asks for it (Google Assistant, voice search), aa_mic.hpp (valinet's fork)
         nbt::mic::start(session);
     }
+    // usb-sound (native_service sets NBT_AUDIO_MODE=browser): the NBT-AAD browser-audio mixer plays the phone's media,
+    // guidance and system sound through the A2I output (PR #6); otherwise this does nothing and the FIFO path above runs
+    const bool usb_audio = c.live && aa_audio::setup(session);
     setenv("NBT_VID_RES", "1", 0); // 800x480 unless the service asks for 1280x720 (res720)
     // Day/night before the session starts: the phone asks for the NIGHT_MODE sensor early and gets this value
     // (ported from valinet's fork; postNightMode is in patches/0001-nbt-aad-aa_session-byebye.patch)
@@ -1175,6 +1179,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
     printf("AA_VIDEO_CAPTURE_BEGIN max_seconds=%u max_bytes=8388608 max_frames=%u no_display=1 no_audio_playback=1\n",
            seconds, c.frame_limit);
     if (!session.start(pair[0])) {
+        if (usb_audio) aa_audio::shutdown();
         close(pair[1]);
         close(c.data);
         close(c.index);
@@ -1185,6 +1190,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
     if (c.live) {
         if (pthread_create(&writer, 0, live_writer, &c)) {
             session.stop();
+            if (usb_audio) aa_audio::shutdown();
             close(pair[1]);
             close(c.data);
             return 3;
@@ -1200,6 +1206,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
             pthread_join(writer, 0);
         }
         session.stop();
+        if (usb_audio) aa_audio::shutdown();
         close(pair[1]);
         close(c.data);
         close(c.index);
@@ -1336,6 +1343,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
     shutdown(c.socket, SHUT_RDWR);
     nbt::mic::stop();        // before the session: the capture sends to it
     session.stop();
+    if (usb_audio) aa_audio::shutdown(); // after the session thread ended: no more frames come in
     if (c.live) {
         unlink("/fs/ram3/nbt-aa-native/nav.state");
         unlink(kMediaState);

@@ -37,13 +37,19 @@ mkdir -p core
 for c in aa_session aa_cryptor audio/audio_acks sdr_builder crash_handler; do
   $CXX $AAINC -c reference/src/$c.cpp -o core/`basename $c`.o
 done
+# browser audio mode (the phone's sound over the Android Auto connection = usb-sound, PR #6 of the upstream repo; the
+# package file usb-sound switches it on, off otherwise)
+for c in browser_audio asound_device audio_route mixer resampler drift config stream_rate pcm_ring playout; do
+  $CXX $AAINC -c reference/src/audio/$c.cpp -o core/audio_$c.o
+done
+$CC -O1 -I$W/reference/src -c reference/src/audio/speex.c -o core/audio_speex.o   # vendored speexdsp resampler
 rm -f libnbt_aa_core.a
-ntox86-ar rcs libnbt_aa_core.a core/aa_session.o core/aa_cryptor.o core/audio_acks.o core/sdr_builder.o core/crash_handler.o
+ntox86-ar rcs libnbt_aa_core.a core/aa_session.o core/aa_cryptor.o core/audio_acks.o core/sdr_builder.o core/crash_handler.o   core/audio_*.o
 
 echo "== oneplus_native (USB/AOA + TLS + Android Auto session)"
 cd $A
 $CC -Wall -Wextra -DNBT_AA_TLS_HANDSHAKE -DNBT_AA_CAPTURE -c oneplus_aoa.c -o $W/oneplus_aoa.o
-$CXX $AAINC aa_video_capture.cpp aa_mic.cpp tls_usb_probe.cpp $W/oneplus_aoa.o $W/core/aa_cryptor.o $W/libnbt_aa_core.a $TLSLIBS \
+$CXX $AAINC aa_video_capture.cpp aa_audio.cpp aa_mic.cpp tls_usb_probe.cpp $W/oneplus_aoa.o $W/core/aa_cryptor.o $W/libnbt_aa_core.a $TLSLIBS \
   -lsocket -lm -lusbdi -o $OUT/oneplus_native
 
 echo "== native_service, decode_runner, fifo_http, accessory_window"
@@ -64,6 +70,8 @@ cd $A/knob
 $CXX -Iref nbt_knob.cpp ref/dsi_client.cpp ref/most/client.cpp ref/car/ccs_input.cpp -o $OUT/nbt_knob
 $CXX -Iref nbt_hwvideo.cpp ref/dsi_client.cpp ref/most/client.cpp -o $OUT/nbt_hwvideo
 $CXX -Iref nbt_cluster.cpp ref/dsi_client.cpp ref/most/client.cpp -o $OUT/nbt_cluster -lm
+# audioconn for the original NBT (ConnectionMaster FBlock 03 build / remove of connection 0xb8), used by usb-sound
+$CXX -Iref nbt_audioconn.cpp ref/dsi_client.cpp ref/most/client.cpp -o $OUT/audioconn
 
 echo "== nbt_decoder (1280-wide picture: FFmpeg 2.8.22 H.264 decoder + the car's video interface; GPLv3, valinet)"
 cd $W
