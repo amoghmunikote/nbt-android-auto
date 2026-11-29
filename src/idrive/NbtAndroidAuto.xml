@@ -17,18 +17,6 @@
            runs nbt_reset (restart of the whole head unit) -->
       <hmiAction id="80" target="33"/>
       <hmiAction id="81" target="34"/>
-      <!-- settings (page 50): one inert page per switch (130..138); its focus handler flips the flag file in the package
-           directory and sends a focus event back to page 50 (events 100..119, each used 10 times) -->
-      <hmiAction id="900" target="50"/>
-      <hmiAction id="910" target="130"/>
-      <hmiAction id="911" target="131"/>
-      <hmiAction id="912" target="132"/>
-      <hmiAction id="913" target="133"/>
-      <hmiAction id="914" target="134"/>
-      <hmiAction id="915" target="135"/>
-      <hmiAction id="916" target="136"/>
-      <hmiAction id="917" target="137"/>
-      <hmiAction id="918" target="138"/>
     </actions>
     <models>
       <textIdModel id="3" textId="1" preinst="false"/>
@@ -47,40 +35,8 @@
       <textIdModel id="83" textId="22" preinst="false"/>
       <textIdModel id="84" textId="23" preinst="false"/>
       <textIdModel id="85" textId="24" preinst="false"/>
-      <textIdModel id="901" textId="40" preinst="false"/>
-      <textIdModel id="950" textId="13" preinst="false"/>
-      <textIdModel id="930" textId="50" preinst="false"/>
-      <textIdModel id="931" textId="52" preinst="false"/>
-      <textIdModel id="932" textId="54" preinst="false"/>
-      <textIdModel id="933" textId="56" preinst="false"/>
-      <textIdModel id="934" textId="58" preinst="false"/>
-      <textIdModel id="935" textId="60" preinst="false"/>
-      <textIdModel id="936" textId="62" preinst="false"/>
-      <textIdModel id="937" textId="64" preinst="false"/>
-      <textIdModel id="938" textId="66" preinst="false"/>
     </models>
     <events>
-      <!-- back to the settings page 50 after a switch page: 100..119, used 10 times each -->
-      <focusEvent id="100" target="50"/>
-      <focusEvent id="101" target="50"/>
-      <focusEvent id="102" target="50"/>
-      <focusEvent id="103" target="50"/>
-      <focusEvent id="104" target="50"/>
-      <focusEvent id="105" target="50"/>
-      <focusEvent id="106" target="50"/>
-      <focusEvent id="107" target="50"/>
-      <focusEvent id="108" target="50"/>
-      <focusEvent id="109" target="50"/>
-      <focusEvent id="110" target="50"/>
-      <focusEvent id="111" target="50"/>
-      <focusEvent id="112" target="50"/>
-      <focusEvent id="113" target="50"/>
-      <focusEvent id="114" target="50"/>
-      <focusEvent id="115" target="50"/>
-      <focusEvent id="116" target="50"/>
-      <focusEvent id="117" target="50"/>
-      <focusEvent id="118" target="50"/>
-      <focusEvent id="119" target="50"/>
       <!-- iDrive performs each focus event at most 11 times per start of the HMI (valinet's car 2026-11-18, "FocusEvent
            counter > 10"), so the plugin has a pool and uses each event 10 times: 180..199 back to page 10 after a
            button page, 200..599 into the deepest hold state. -->
@@ -511,69 +467,8 @@
           <label id="11" model="4" text="Telefon per USB verbinden"><properties><property id="2" value="false"/></properties></label>
           <button id="68" action="28" model="25" text="Android Auto neu starten"/>
           <button id="61" action="26" model="6" text="Decoder: Software"/>
-          <button id="903" action="900" model="901" text="Einstellungen"/>
           <button id="86" action="80" model="82" text="NBT neu starten"/>
           <label id="63" model="8" text="Gilt nach NBT-Neustart"><properties><property id="2" value="false"/></properties></label>
-        </components>
-      </hmiState>
-      <!-- settings: one button per switch, its model shows "name: on / off" (plugin) -->
-      <hmiState id="50" parentId="10" textModel="901" text="Einstellungen">
-        <components>
-          <button id="920" action="910" model="930" text="60 fps"/>
-          <button id="921" action="911" model="931" text="Bildrate zeigen"/>
-          <button id="922" action="912" model="932" text="Lautstaerke-Anzeige"/>
-          <button id="923" action="913" model="933" text="Infobox am Start"/>
-          <button id="924" action="914" model="934" text="BACK halten"/>
-          <button id="925" action="915" model="935" text="USB-Ton"/>
-          <button id="926" action="916" model="936" text="USB-Ton f6"/>
-          <button id="927" action="917" model="937" text="COM = Anruf"/>
-          <button id="928" action="918" model="938" text="Bluetooth-Ton"/>
-          <label id="951" model="950" text="Gilt nach Neustart"><properties><property id="2" value="false"/></properties></label>
-        </components>
-      </hmiState>
-      <hmiState id="130" parentId="50" textModel="901" text="Einstellungen">
-        <components>
-          <label id="970" model="950" text="Gilt nach Neustart"/>
-        </components>
-      </hmiState>
-      <hmiState id="131" parentId="50" textModel="901" text="Einstellungen">
-        <components>
-          <label id="971" model="950" text="Gilt nach Neustart"/>
-        </components>
-      </hmiState>
-      <hmiState id="132" parentId="50" textModel="901" text="Einstellungen">
-        <components>
-          <label id="972" model="950" text="Gilt nach Neustart"/>
-        </components>
-      </hmiState>
-      <hmiState id="133" parentId="50" textModel="901" text="Einstellungen">
-        <components>
-          <label id="973" model="950" text="Gilt nach Neustart"/>
-        </components>
-      </hmiState>
-      <hmiState id="134" parentId="50" textModel="901" text="Einstellungen">
-        <components>
-          <label id="974" model="950" text="Gilt nach Neustart"/>
-        </components>
-      </hmiState>
-      <hmiState id="135" parentId="50" textModel="901" text="Einstellungen">
-        <components>
-          <label id="975" model="950" text="Gilt nach Neustart"/>
-        </components>
-      </hmiState>
-      <hmiState id="136" parentId="50" textModel="901" text="Einstellungen">
-        <components>
-          <label id="976" model="950" text="Gilt nach Neustart"/>
-        </components>
-      </hmiState>
-      <hmiState id="137" parentId="50" textModel="901" text="Einstellungen">
-        <components>
-          <label id="977" model="950" text="Gilt nach Neustart"/>
-        </components>
-      </hmiState>
-      <hmiState id="138" parentId="50" textModel="901" text="Einstellungen">
-        <components>
-          <label id="978" model="950" text="Gilt nach Neustart"/>
         </components>
       </hmiState>
       <!-- decoder page: nothing selectable, the plugin returns to page 10 at once -->
