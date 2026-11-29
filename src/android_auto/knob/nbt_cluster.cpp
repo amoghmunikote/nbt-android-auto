@@ -37,12 +37,8 @@ volatile sig_atomic_t g_stop = 0;
 void onSignal(int) { g_stop = 1; }
 long long nowMs() { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
 
-uint16_t kKombi = 0x0101;                            // MOST device of the graphics terminal (--dev / NBT_CLUSTER_DEV)
+const uint16_t kKombi = 0x0101;
 const uint8_t kFb = 0x82;
-// FBlock instance: 00 = the instrument cluster's guidance graphics (car-verified on a 6WB). 02 is probably the head-up
-// display (JayJay3071 in issues #15 / #31, nobody has traced it yet): --inst 2 / NBT_CLUSTER_INST=2 sends everything
-// there instead, ONLY for tests with the car parked. --hud-probe asks it what it is (reads only).
-uint8_t g_finst = 0;
 const unsigned kIconA = 0x18, kIconB = 0x19;         // RoadIcon bitmap areas, 305 x 44 (the top line)
 const unsigned kLanes = 0x23, kLanesAlt = 0x24;     // flat strip at the bottom, 283 x 40: lane row
 const unsigned kArea = 0x17, kStreet = 0x1a, kDist = 0x1b, kUnit = 0x1c, kDraw = 0x1f, kOther = 0x20, kBar = 0x35;
@@ -69,7 +65,7 @@ void put16(std::vector<uint8_t>& b, int v) { b.push_back((uint8_t)((v >> 8) & 0x
 void send(uint16_t fkt, const std::vector<uint8_t>& data, uint32_t tx = 4) {
     nbt::most::Msg m;
     m.txType = tx; m.varTag = 1; m.varVal = 0;      // HUDTerminal: transmission type 4, TXControl 0 (as the NBT sets it)
-    m.dst = kKombi; m.src = 0; m.fblock = kFb; m.inst = g_finst; m.fkt = fkt; m.opType = 6; m.hdrTag = 0xFFFFu;
+    m.dst = kKombi; m.src = 0; m.fblock = kFb; m.inst = 0; m.fkt = fkt; m.opType = 6; m.hdrTag = 0xFFFFu;
     m.data = data;
     pthread_mutex_lock(&g_mx);
     Pending& p = g_pend[g_pendNext++ % 128];
@@ -82,13 +78,7 @@ void send(uint16_t fkt, const std::vector<uint8_t>& data, uint32_t tx = 4) {
 // the last 8 s = the iDrive navigation draws.
 // --bench: time from sending an ImageAddBitmap to its answer
 volatile unsigned g_benchInst = 0; volatile int g_benchOp = -1; volatile long long g_benchT = 0;
-bool g_logAll = false;                               // --hud-probe: every FBlock 82 message, whatever device / instance
 void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
-    if (g_logAll && m.fblock == kFb) {
-        char hex[100] = ""; size_t o = 0;
-        for (size_t i = 0; i < m.len && i < 24; ++i) o += snprintf(hex + o, sizeof(hex) - o, "%02X ", m.data[i]);
-        printf("[hud] %04X->%04X 82/%02X fkt %03X op %X tx %u len %u: %s\n", m.src, m.dst, m.inst, m.fkt, m.op, m.txType, (unsigned)m.len, hex);
-    }
     if (g_benchInst && m.fblock == kFb && m.fkt == 0xC05) {
         if (cls == nbt::most::kTxStatus) printf("[bench] transmit status %u\n", (unsigned)m.varVal);
         else if (m.src == kKombi && m.len >= 2 && (unsigned)((m.data[0] << 8) | m.data[1]) == g_benchInst && g_benchOp < 0) {
@@ -100,7 +90,7 @@ void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
         for (size_t i = 0; i < m.len && i < 24; ++i) o += snprintf(hex + o, sizeof(hex) - o, "%02X ", m.data[i]);
         printf("[bmp] answer fkt %03X op %X tx %u len %u: %s\n", m.fkt, m.op, m.txType, (unsigned)m.len, hex);
     }
-    if (m.fblock != kFb || m.src != kKombi || m.inst != g_finst || m.op != 0xD) return;
+    if (m.fblock != kFb || m.src != kKombi || m.op != 0xD) return;
     const long long t = nowMs();
     bool ours = false;
     pthread_mutex_lock(&g_mx);
@@ -699,40 +689,8 @@ void mapDemo(long seconds, unsigned a) {
 }
 }
 
-// --hud-probe: reads only. What does the head-up display (82/02) answer? Asks FktIDs (fkt 000, Get) and the size of each
-// drawing surface (C04 ImageGetSize, as for the cluster) for the instances 0x00..0x3F of 82/00 and 82/02 and logs every
-// FBlock 0x82 message of the whole bus meanwhile ("[hud] src->dst 82/inst fkt op tx len: bytes"). Nothing is drawn.
-// With a route guided by iDrive the same log shows what the NBT itself sends to 82/02 (run it with --seconds 300).
-void hudProbe(long seconds) {
-    g_logAll = true;
-    const uint8_t insts[2] = { 0, 2 };
-    for (int k = 0; k < 2 && !g_stop; ++k) {
-        nbt::most::Msg q;
-        q.txType = 0; q.varTag = 1; q.varVal = 0;
-        q.dst = kKombi; q.src = 0; q.fblock = kFb; q.inst = insts[k]; q.fkt = 0x000; q.opType = 1; q.hdrTag = 0xFFFFu;
-        printf("[hud] Get FktIDs of 82/%02X at %04X: %s\n", insts[k], kKombi, g_most.send(q) ? "sent" : "FAILED");
-        usleep(200000);
-    }
-    for (int k = 0; k < 2 && !g_stop; ++k) {
-        const uint8_t save = g_finst;
-        g_finst = insts[k];
-        for (unsigned inst = 0; inst < 0x40 && !g_stop; ++inst) {
-            std::vector<uint8_t> b; put16(b, (int)inst); b.push_back(1);
-            send(0xC04, b);
-        }
-        g_finst = save;
-        usleep(500000);
-    }
-    const long long t0 = nowMs();
-    while (!g_stop && nowMs() - t0 < (seconds ? seconds : 5) * 1000LL) usleep(100000);
-    printf("[hud] probe over\n");
-}
-
 int main(int argc, char** argv) {
     long seconds = 0;
-    bool doHudProbe = false;
-    if (getenv("NBT_CLUSTER_INST") && *getenv("NBT_CLUSTER_INST")) g_finst = (uint8_t)strtoul(getenv("NBT_CLUSTER_INST"), 0, 16);
-    if (getenv("NBT_CLUSTER_DEV") && *getenv("NBT_CLUSTER_DEV")) kKombi = (uint16_t)strtoul(getenv("NBT_CLUSTER_DEV"), 0, 16);
     bool demo = false, frames = false, doBench = false, doBench2 = false, doMapDemo = false; unsigned mapInst = 0x21;
     int bmpVariant = -1; unsigned bmpInst = 0x18; std::string bmpRoad = "A66";
     for (int i = 1; i < argc; ++i) {
@@ -742,9 +700,6 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--bench2")) doBench2 = true;
         else if (!strcmp(argv[i], "--mapdemo")) doMapDemo = true;   // with --seconds
         else if (!strcmp(argv[i], "--mapinst") && i + 1 < argc) mapInst = (unsigned)strtoul(argv[++i], 0, 16);   // bitmap throughput test (car parked, no route)
-        else if (!strcmp(argv[i], "--hud-probe")) doHudProbe = true;   // reads only, see hudProbe
-        else if (!strcmp(argv[i], "--inst") && i + 1 < argc) g_finst = (uint8_t)strtoul(argv[++i], 0, 16);   // FBlock 82 instance (2 = HUD?)
-        else if (!strcmp(argv[i], "--dev") && i + 1 < argc) kKombi = (uint16_t)strtoul(argv[++i], 0, 16);   // MOST device of 82
         else if (!strcmp(argv[i], "--demo")) demo = true;   // fixed test data instead of the phone (with --seconds)
         else if (!strcmp(argv[i], "--bmp") && i + 3 < argc) {   // --bmp VARIANT INST(hex) ROAD   e.g. --bmp 1 18 A66
             bmpVariant = atoi(argv[++i]); bmpInst = (unsigned)strtoul(argv[++i], 0, 16); bmpRoad = argv[++i];
@@ -756,8 +711,7 @@ int main(int argc, char** argv) {
     if (!g_most.setTap(&onMsg, NULL) || !g_most.start("NBTPROJ_CLUSTER")) return 3;
     for (int w = 0; w < 50 && g_most.state() != nbt::most::kUp && !g_stop; ++w) usleep(100000);
     if (g_most.state() != nbt::most::kUp) { printf("[cluster] MOST link not up\n"); return 3; }
-    printf("[cluster] v2 up, own device 0x%04X, graphics terminal %04X 82/%02X\n", g_most.deviceId(), kKombi, g_finst);
-    if (doHudProbe) { hudProbe(seconds); fflush(stdout); _exit(0); }
+    printf("[cluster] v2 up, own device 0x%04X\n", g_most.deviceId());
     if (doBench) { bench(); fflush(stdout); _exit(0); }
     if (doBench2) { bench2(); fflush(stdout); _exit(0); }
     if (doMapDemo) { mapDemo(seconds ? seconds : 40, mapInst); fflush(stdout); _exit(0); }

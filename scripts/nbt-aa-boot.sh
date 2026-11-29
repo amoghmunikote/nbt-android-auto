@@ -123,22 +123,8 @@ if test -f $P/nbt_cluster -a ! -e $P/cluster-off; then
   slay nbt_cluster 2>/dev/null
   sleep 1
   cp $P/nbt_cluster $R/nbt_cluster && chmod 700 $R/nbt_cluster
-  # EXPERIMENTAL head-up display: the file $P/hud-inst with a FBlock 0x82 instance (hex, "2" = probably the HUD) makes
-  # nbt_cluster draw its guidance there instead of in the cluster (car-docs: HUD.md). Park the car first; without the file
-  # nothing changes. $P/hud-dev: the MOST device of that FBlock (hex, default 0101).
-  HI=""; HD=""
-  if test -s $P/hud-inst; then HI=`sed 1q $P/hud-inst`; fi
-  if test -s $P/hud-dev; then HD=`sed 1q $P/hud-dev`; fi
-  (cd $R; NBT_CLUSTER_INST=$HI NBT_CLUSTER_DEV=$HD LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib ./nbt_cluster </dev/null > /fs/ram3/nbt-cluster.log 2>&1 &)
+  (cd $R; LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib ./nbt_cluster </dev/null > /fs/ram3/nbt-cluster.log 2>&1 &)
   echo 'cluster guidance started'
-fi
-# read-only questions to the head-up display (touch $P/hud-probe; writes $P/logs/hud-probe.txt, 10 minutes): FktIDs and the
-# surface sizes of 82/00 and 82/02, and every FBlock 0x82 message on the bus meanwhile. Nothing is drawn.
-if test -e $P/hud-probe -a -f $P/nbt_cluster; then
-  mkdir -p $P/logs
-  cp $P/nbt_cluster $R/nbt_cluster_probe && chmod 700 $R/nbt_cluster_probe
-  (cd $R; LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib ./nbt_cluster_probe --hud-probe --seconds 600 </dev/null > $P/logs/hud-probe.txt 2>&1 &)
-  echo 'hud probe started'
 fi
 
 # Diagnostic logs on PERSISTENT storage (car 2026-11-07: after an Android Auto drop-out SSH only worked again after a
@@ -158,11 +144,8 @@ for d in `ls -t $J`; do n=$((n+1)); if test $n -gt 60; then rm -r $J/$d; fi; don
 mkdir -p $L
 # optional passive MOST trace of the cluster graphics terminal (FBlock 0x82) right after the start, when the NBT creates
 # its drawing instances (touch $P/trace-most; writes $L/most-boot-82.txt, 4 minutes, observe only)
-# (the file may hold another number of seconds, e.g. 1800: drive a route simulation in iDrive meanwhile for the HUD)
 if test -e $P/trace-most -a -x $R/nbt_knob; then
-  TS=240
-  if test -s $P/trace-most; then TS=`sed 1q $P/trace-most`; fi
-  (cd $R; LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib ./nbt_knob --trace --filter 82 --seconds $TS --fifo /fs/ram3/nbt-trace-dummy.fifo > $L/most-boot-82.txt 2>&1 &)
+  (cd $R; LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib ./nbt_knob --trace --filter 82 --seconds 240 --fifo /fs/ram3/nbt-trace-dummy.fifo > $L/most-boot-82.txt 2>&1 &)
   echo 'most boot trace started'
 fi
 # optional read-only observer for the cluster investigation (touch $P/trace-cluster; writes $L/cluster-trace.txt)

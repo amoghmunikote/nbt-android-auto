@@ -29,10 +29,6 @@ Versions are named after the build date of the installer payload.
   navigation prompts go to `input_stereo_3` over connection `b8` (`nbt_knob` builds it, mutes the main source, removes
   it again). Switched on by the package file `apple-source` containing the car's source id of the Apple entry (from the
   `[Source]` lines of `knob.log`); without the file nothing changes.
-- **Head-up display, first step (issue #31; nothing draws on a HUD yet):** `nbt_cluster --hud-probe` asks 82/00 and
-  82/02 what they are (reads only, logs every FBlock 0x82 message); package files `hud-probe` and `trace-most` (now with a
-  number of seconds) collect that in the car; `--inst` / `--dev` (files `hud-inst` / `hud-dev`) can draw into another
-  instance, for tests with the car parked. Procedure: car-docs `HUD.md`.
 - **Android Auto sound over USB without Bluetooth (opt-in `usb-sound`, not car-tested here):** the package file `usb-sound`
   makes Android Auto sessions play the phone's music, navigation voice and system sounds through the NBT-AAD
   browser-audio mixer into the A2I output `input_stereo_3`, with connection `0xb8` built by `audioconn` (PR #6 of the
