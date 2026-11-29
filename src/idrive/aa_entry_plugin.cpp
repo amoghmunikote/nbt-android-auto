@@ -68,10 +68,6 @@ const char* const kHidden="/fs/ram3/nbt-aa-hidden";
 const char* const kState="/fs/ram3/nbt-aa-state";
 const char* const kLeave="/fs/ram3/nbt-aa-leave";
 const unsigned kEntryState=10, kHoldState=13, kEvHold=52, kFocus=1, kVisible=11, kStatusModel=4;
-// decoder button (2026-11-24): the button on page 10 leads to the inert state 30; its focus handler switches
-// between software and hardware decoding (file decoder.hw in the package, read by boot.sh at the next start of the
-// head unit: nbt_decoder gets its car stream once per boot) and sends focus event 53 back to page 10
-const unsigned kDecoderState=30, kModelDecoder=6;
 const unsigned kRestartState=32;                     // "Android Auto neu starten" -> inert page 32, back to 10
 // Why iDrive "ignored" focus events for the rest of a drive (found by valinet, his car 2026-11-18, HmiMain3D
 // CFocusEvent::perform): every focus event of the page file counts how often it was performed and refuses from the
@@ -112,8 +108,6 @@ void launchService() {
     close(nul);
 }
 const char* const kPkg="/var/opt/hmi/data/rw/NbtAndroidAutoRT";
-const char* const kDecoderHw="/var/opt/hmi/data/rw/NbtAndroidAutoRT/decoder.hw";
-bool decoderHw() { return access(kDecoderHw,F_OK)==0; }
 long g_lastMode=0;
 // restart of the Android Auto service (not the head unit): stop native_service, wait for its lock to go, run boot.sh
 // (restart button, user request 2026-11-08: recovery when Android Auto shows "connected" but the picture does not come)
@@ -399,8 +393,6 @@ public:
         if(!entryFocused&&!holdFocused()){polling=false;return;}
         unsigned text=readStatus(&running);
         if(text!=shownText){bmw::TextID tx(text);app->updateModel(kStatusModel,tx);shownText=text;}
-        int mode=decoderHw()?1:2;
-        if(mode!=shownMode){bmw::TextID a(mode==1?kTxtDecoderHw:kTxtDecoderSw);app->updateModel(kModelDecoder,a);shownMode=mode;}
         long t=now_s();
         if(running&&entryFocused&&!holdFocused()&&t-lastAutoHold>=3){lastAutoHold=t;hold("hold (entry page, retry)");}
         app->post(this,500);
@@ -417,21 +409,6 @@ public:
             touch(kRequest);
             if(readStatus(&e->running)==kTxtServiceDown)launchService();   // service not running: start it now
             e->startPolling(50);if(e->running)e->check(30);
-        }
-        return true;
-    }
-    // decoder page 30: switch decoder.hw, back to page 10 (the running session is not touched)
-    static bool decoderFocus(void* self,const bmw::Parcel& p) {
-        Entry* e=static_cast<Entry*>(self);
-        bool focused=false;p.readBool(focused);
-        plog("decoder page focus",focused);
-        if(focused&&!e->stopping){
-            if(e->accidental())plog("decoder button ignored (pressed right after BACK)");
-            else{
-                if(decoderHw())unlink(kDecoderHw); else touch(kDecoderHw);
-                plog("decoder.hw now",decoderHw());e->shownMode=0;
-            }
-            e->app->post(&e->back,400);
         }
         return true;
     }
@@ -662,8 +639,6 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     bmw::ActionDelegate onEntry={&entry,&Entry::entryFocus};
     app->addHandler(kEntryState,kFocus,onEntry);
     entry.back.app=app;entry.shownMode=0;
-    bmw::ActionDelegate onDecoder={&entry,&Entry::decoderFocus};
-    app->addHandler(kDecoderState,kFocus,onDecoder);
     bmw::ActionDelegate onRestart={&entry,&Entry::restartFocus};
     app->addHandler(kRestartState,kFocus,onRestart);
     for(unsigned i=0;i<kHoldCount;++i){

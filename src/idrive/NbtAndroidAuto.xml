@@ -8,9 +8,6 @@
     <entryButton id="1" action="2" model="3"/>
     <actions>
       <hmiAction id="2" target="10" targetModel="5"/>
-      <!-- decoder button -> inert page 30; the plugin switches software / hardware decoding (file decoder.hw, used from
-           the next start of the head unit) and sends a focus event back to 10 -->
-      <hmiAction id="26" target="30"/>
       <!-- restart of the Android Auto service only (not the head unit) -> inert page 32, then back to 10 -->
       <hmiAction id="28" target="32"/>
       <!-- "NBT neu starten" (from valinet's fork): page 33 asks, its button leads to the inert page 34, whose focus
@@ -22,7 +19,6 @@
       <textIdModel id="3" textId="1" preinst="false"/>
       <textIdModel id="4" textId="2" preinst="false"/>
       <raIntModel id="5" value="10"/>
-      <textIdModel id="6" textId="11" preinst="false"/>
       <textIdModel id="8" textId="13" preinst="false"/>
       <textIdModel id="9" textId="13" preinst="false"/>
       <textIdModel id="24" textId="10" preinst="false"/>
@@ -466,15 +462,8 @@
         <components>
           <label id="11" model="4" text="Telefon per USB verbinden"><properties><property id="2" value="false"/></properties></label>
           <button id="68" action="28" model="25" text="Android Auto neu starten"/>
-          <button id="61" action="26" model="6" text="Decoder: Software"/>
           <button id="86" action="80" model="82" text="NBT neu starten"/>
           <label id="63" model="8" text="Gilt nach NBT-Neustart"><properties><property id="2" value="false"/></properties></label>
-        </components>
-      </hmiState>
-      <!-- decoder page: nothing selectable, the plugin returns to page 10 at once -->
-      <hmiState id="30" parentId="10" textModel="3" text="Android Auto">
-        <components>
-          <label id="66" model="9" text="Gilt nach NBT-Neustart"/>
         </components>
       </hmiState>
       <hmiState id="32" parentId="10" textModel="3" text="Android Auto">
