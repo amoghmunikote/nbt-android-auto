@@ -312,7 +312,8 @@ void promptRouteIfNeeded(nbt::most::Client& most) {
 // push = 85 play / pause (NBT_WHEEL_UP / NBT_WHEEL_DOWN / NBT_WHEEL_PUSH change the codes). On the iPod path the iPod entry has the
 // roller as before: nothing is sent then. NBT_WHEEL=0 turns the whole handler off.
 const char* const kRollerFile = "/fs/ram3/nbt-aa-roller";
-unsigned g_wheelUp = 88, g_wheelDown = 87, g_wheelPush = 85;
+// the roller turns send no track skip any more (user, 2026-11-29): 0 = no key; NBT_WHEEL_UP=88 / NBT_WHEEL_DOWN=87 bring it back
+unsigned g_wheelUp = 0, g_wheelDown = 0, g_wheelPush = 85;
 bool g_phoneDown = false, g_pushDown = false, g_wheelSeen = false;
 uint16_t g_wheelLastFkt = 0;
 uint8_t g_wheelLastVal = 0xFF;
@@ -750,7 +751,7 @@ int main(int argc, char** argv) {
          !most.addRoute(0x03, 0x00, 0x054, nbt::most::kAny, &onSourceResult, NULL)))
         printf("[Knob] no room for the connection result routes\n");
     g_wheelF6On = !(getenv("NBT_WHEEL") && getenv("NBT_WHEEL")[0] == '0');
-    g_wheelUp = wheelCode("NBT_WHEEL_UP", 88); g_wheelDown = wheelCode("NBT_WHEEL_DOWN", 87); g_wheelPush = wheelCode("NBT_WHEEL_PUSH", 85);
+    g_wheelUp = wheelCode("NBT_WHEEL_UP", 0); g_wheelDown = wheelCode("NBT_WHEEL_DOWN", 0); g_wheelPush = wheelCode("NBT_WHEEL_PUSH", 85);
     g_trip = !(getenv("NBT_TRIP") && getenv("NBT_TRIP")[0] == '0');
     if (g_trip && !most.addRoute(0xE0, 0x00, nbt::most::kAny, 0xC, &onTripStatus, NULL)) printf("[Knob] no room for the trip route\n");
     if (!most.addRoute(0x20, 0x00, 0xC08, 0xC, &onVolume, NULL) || !most.addRoute(0x15, 0x0C, 0xC04, 0xC, &onMuteKey, NULL))
