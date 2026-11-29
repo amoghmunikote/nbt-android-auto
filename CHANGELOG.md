@@ -29,6 +29,8 @@ Versions are named after the build date of the installer payload.
   navigation prompts go to `input_stereo_3` over connection `b8` (`nbt_knob` builds it, mutes the main source, removes
   it again). Switched on by the package file `apple-source` containing the car's source id of the Apple entry (from the
   `[Source]` lines of `knob.log`); without the file nothing changes.
+- **60 fps (opt-in):** the package file `decoder.60fps` makes the session ask the phone for 60 pictures a second
+  instead of 30 (patch 0004, valinet). Default unchanged; may load the head unit's CPU more.
 - **Session robustness:** a stall of up to 15 s (was 5) freezes the picture instead of ending the session; USB reads wait
   20 s; pauses are logged as `AA_USB_PAUSE`.
 - The plugin now starts itself when iDrive loads it (`PluginApp::start()`), as in valinet's fork.
