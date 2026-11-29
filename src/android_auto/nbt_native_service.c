@@ -838,6 +838,13 @@ int main(int argc, char** argv)
          * their own: nbt_decoder takes the newest picture and drops late ones itself, so nothing queues up */
         setenv("NBT_AA_VIDEO_FPS", "0", 1);
         setenv("NBT_AA_PAD", "0", 1);
+        /* The phone is asked for 30 pictures a second (its manifest); with the file decoder.60fps in the package it is
+         * asked for 60 (patches/0004, valinet's NBT_VID_FPS). The car stream below runs at 60 either way. Not car-tested
+         * here: the head unit's CPU decodes 1280x480 at 60 (valinet: ~7 ms per picture), iDrive may feel slower. */
+        if (access("decoder.60fps", F_OK) == 0)
+            setenv("NBT_VID_FPS", "60", 1);
+        else
+            unsetenv("NBT_VID_FPS");
         ndargv[n++] = "./nbt_decoder";
         ndargv[n++] = "--input";
         ndargv[n++] = "annexb.fifo";
