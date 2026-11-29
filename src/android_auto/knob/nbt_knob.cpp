@@ -248,6 +248,22 @@ unsigned g_promptConn = 0xB8;
 bool g_promptBuilt = false;
 unsigned g_promptHandle = 0;
 long long g_promptNext = 0;
+// Siri and calls while another source plays (CarPlay; valinet's Google Assistant logic): from the speech state's start to its end
+// (nbt_carplay creates kVoice, cp_mic / aa_mic kMicOpen while the microphone is open) b8 is built as for a prompt, so the main source
+// is muted and the driver is heard and the answer is heard. Only when the car is on another source than the one our sound plays
+// on: native_service writes that source id (hex) into kAuxFile while a CarPlay session runs.
+const char* const kVoice = "/fs/ram3/nbt-aa-voice";
+const char* const kMicOpen = "/fs/ram3/nbt-aa-mic";
+const char* const kAuxFile = "/fs/ram3/nbt-aa-aux";
+bool g_voiceMute = false;
+int auxSource() {
+    FILE* f = fopen(kAuxFile, "r");
+    char t[16] = {0};
+    if (!f) return -1;
+    if (!fgets(t, sizeof(t), f)) t[0] = 0;
+    fclose(f);
+    return t[0] ? (int)strtoul(t, 0, 16) : -1;
+}
 // one ConnectionMaster command to 100E: op 6 StartResultAck, data {handle hi, lo, connection hi, lo}; returns the handle
 unsigned connectionCmd(nbt::most::Client& most, unsigned fkt, unsigned conn) {
     static unsigned handle = 0x0100;
@@ -266,7 +282,15 @@ void promptRouteIfNeeded(nbt::most::Client& most) {
     const long long now = nowMs();
     if (now < g_promptNext) return;
     g_promptNext = now + 50;
-    const bool want = access(kPromptReq, F_OK) == 0 && sessionRunning();
+    const int aux = auxSource();
+    const bool voice = (access(kVoice, F_OK) == 0 || access(kMicOpen, F_OK) == 0) && aux >= 0 && g_lastSource >= 0 &&
+                       g_lastSource != aux && sessionRunning();
+    if (voice != g_voiceMute) {
+        g_voiceMute = voice;
+        if (voice) printf("[Prompt] Siri / call while the source is %02X: mute it (%02X)\n", g_lastSource, g_promptConn);
+        else printf("[Prompt] Siri / call over\n");
+    }
+    const bool want = (access(kPromptReq, F_OK) == 0 || voice) && sessionRunning();
     if (want && !g_promptBuilt) {
         unlink(kPromptReady);
         g_promptHandle = connectionCmd(most, 0x053, g_promptConn);

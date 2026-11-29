@@ -1108,6 +1108,14 @@ int main(int argc, char** argv)
                 continue;
             }
             set_audio_mode(1); /* CarPlay: the iPod sound path, unless the package file usb-sound.f6 asks for connection f6 */
+            { /* the car source our sound plays on, for nbt_knob's Siri / call mute (only when prompts go over b8) */
+                FILE* af = getenv("NBT_AA_PROMPT_OUT") && getenv("NBT_AUX_SOURCE") ? fopen("/fs/ram3/nbt-aa-aux", "w") : 0;
+                if (af) {
+                    fprintf(af, "%s\n", getenv("NBT_AUX_SOURCE"));
+                    fclose(af);
+                } else
+                    unlink("/fs/ram3/nbt-aa-aux");
+            }
             snprintf(cpname, sizeof(cpname), "carplay-%u.log", session);
             setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
             carplay = spawn(cpargv, 0, cpname);
@@ -1123,6 +1131,7 @@ int main(int argc, char** argv)
             }
             report("draining", session);
             end(&carplay);
+            unlink("/fs/ram3/nbt-aa-aux");
             audio_route_cleanup(); /* removes f6 again */
             if (ms() - began >= 60000)
                 carplay_failures = 0;
