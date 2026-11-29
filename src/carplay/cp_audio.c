@@ -630,6 +630,16 @@ int audio_start(void)
         g_audio_stop = 0;
         if (pthread_create(&g_main_thread, 0, main_thread, 0))
             return -1;
+        /* Prompts while another source than the Apple entry plays (native_service sets NBT_AA_PROMPT_OUT and
+         * NBT_AUX_SOURCE only when the package has the file apple-source): they go to the prompt output over connection
+         * b8, which nbt_knob builds, instead of into the FIFO (where only the Apple entry plays them). */
+        if (g_opt.prompt_out && g_opt.prompt_out[0] && !a2i_load(&g_a2i)) {
+            snprintf(g_prompt.endpoint, sizeof(g_prompt.endpoint), "%s", g_opt.prompt_out);
+            flag_clear(PROMPT_REQUEST);
+            g_prompt_on = !pthread_create(&g_prompt_thread, 0, prompt_thread, 0);
+            say("audio: prompts while source != %02x -> %s over b8: %s", g_opt.aux_source, g_opt.prompt_out,
+                g_prompt_on ? "on" : "FAILED");
+        }
         g_running = 1;
         return 0;
     }

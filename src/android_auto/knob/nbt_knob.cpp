@@ -236,11 +236,68 @@ void onSource(const nbt::most::View& m, void*) {
         fclose(f);
     }
 }
+// --- prompts while another source than the Apple entry plays (valinet's fork, car-tested there with nbt_key) ---------------
+// nbt_carplay (cp_audio.c; only with the package file apple-source, see native_service) writes prompt sound into io-amp
+// input_stereo_3 and creates /fs/ram3/nbt-aa-prompt while a prompt waits. Here connection b8 (the browser: interrupting,
+// it mutes the main source and plays input_stereo_3) is built through the source master 100E (ConnectionMaster fkt 053
+// BuildHighSyncConnection, 054 Remove...), kPromptReady is written when 100E has built it, and b8 is removed (054) when
+// kPromptReq is gone again. NBT_PROMPT_CONN=0 turns it off. This sends to the car, but only on that request.
+const char* const kPromptReq = "/fs/ram3/nbt-aa-prompt";
+const char* const kPromptReady = "/fs/ram3/nbt-aa-prompt-ready";
+unsigned g_promptConn = 0xB8;
+bool g_promptBuilt = false;
+unsigned g_promptHandle = 0;
+long long g_promptNext = 0;
+// one ConnectionMaster command to 100E: op 6 StartResultAck, data {handle hi, lo, connection hi, lo}; returns the handle
+unsigned connectionCmd(nbt::most::Client& most, unsigned fkt, unsigned conn) {
+    static unsigned handle = 0x0100;
+    handle = (handle + 1) & 0xFFFF;
+    if (handle < 0x0100) handle = 0x0100;                         // keep clear of the HMI's small handles
+    nbt::most::Msg m;
+    m.txType = 0; m.varTag = 1; m.varVal = 0;
+    m.dst = 0x100E; m.src = (uint16_t)most.deviceId(); m.fblock = 0x03; m.inst = 0x00; m.fkt = (uint16_t)fkt; m.opType = 0x6;
+    m.hdrTag = 0xFFFFu;
+    const uint8_t d[4] = { (uint8_t)(handle >> 8), (uint8_t)handle, (uint8_t)(conn >> 8), (uint8_t)conn };
+    m.data.assign(d, d + 4);
+    return most.send(m) ? handle : 0;
+}
+void promptRouteIfNeeded(nbt::most::Client& most) {
+    if (!g_promptConn) return;
+    const long long now = nowMs();
+    if (now < g_promptNext) return;
+    g_promptNext = now + 50;
+    const bool want = access(kPromptReq, F_OK) == 0 && sessionRunning();
+    if (want && !g_promptBuilt) {
+        unlink(kPromptReady);
+        g_promptHandle = connectionCmd(most, 0x053, g_promptConn);
+        g_promptBuilt = true;
+        printf("[Prompt] prompt: build %02X (handle %04X)\n", g_promptConn, g_promptHandle);
+    } else if (!want && g_promptBuilt) {
+        const unsigned h = connectionCmd(most, 0x054, g_promptConn);
+        g_promptBuilt = false;
+        g_promptHandle = 0;
+        unlink(kPromptReady);
+        printf("[Prompt] prompt over: remove %02X (handle %04X)\n", g_promptConn, h);
+    }
+}
+// 100E's answer to our build / remove: ResultAck (D) or ErrorAck (9, "06 nn" = parameter nn wrong, 42 not available)
+void onSourceResult(const nbt::most::View& m, void*) {
+    if ((m.fkt != 0x053 && m.fkt != 0x054) || m.len < 2 || m.data[0] == 0x00) return;  // handles below 0x0100: the HMI's
+    const unsigned handle = (unsigned)m.data[0] << 8 | m.data[1];
+    printf("[Source] %s handle %04X: %s", m.fkt == 0x053 ? "build" : "remove", handle,
+           m.op == 0xD ? "done" : m.op == 0x9 ? "ERROR" : "?");
+    for (size_t i = 2; i < m.len && i < 8; ++i) printf(" %02x", m.data[i]);
+    printf("\n");
+    if (m.fkt == 0x053 && handle == g_promptHandle && g_promptBuilt && m.op == 0xD) {
+        if (FILE* f = fopen(kPromptReady, "w")) fclose(f);
+    }
+}
 // main loop: (re-)register whenever the link comes up
 void sourceIfNeeded(nbt::most::Client& most, bool& subscribed) {
     if (!g_sourceLog) return;
     if (most.state() != nbt::most::kUp) subscribed = false;
     else if (!subscribed) subscribed = sourceNotification(most, true);   // answered at once with the current table
+    if (most.state() == nbt::most::kUp) promptRouteIfNeeded(most);
 }
 // main loop: BACK held long enough with the picture not on screen -> show request (once per press)
 void holdBackIfNeeded() {
@@ -508,6 +565,11 @@ int main(int argc, char** argv) {
     if (!most.addRoute(0xE5, 0x0F, 0xC06, 0xC, &onE5Periodic, NULL)) printf("[Knob] no room for the HMI address route\n");
     g_sourceLog = !(getenv("NBT_SOURCE_LOG") && getenv("NBT_SOURCE_LOG")[0] == '0');
     if (g_sourceLog && !most.addRoute(0x03, 0x00, 0xC03, 0xC, &onSource, NULL)) printf("[Knob] no room for the audio source route\n");
+    if (getenv("NBT_PROMPT_CONN")) g_promptConn = (unsigned)strtoul(getenv("NBT_PROMPT_CONN"), 0, 16);
+    if (g_sourceLog && g_promptConn &&
+        (!most.addRoute(0x03, 0x00, 0x053, nbt::most::kAny, &onSourceResult, NULL) ||
+         !most.addRoute(0x03, 0x00, 0x054, nbt::most::kAny, &onSourceResult, NULL)))
+        printf("[Knob] no room for the connection result routes\n");
     g_backLongMs = getenv("NBT_BACK_LONG_MS") ? atoi(getenv("NBT_BACK_LONG_MS")) : 700;
     if (!most.addRoute(0x15, nbt::most::kAny, nbt::most::kAny, nbt::most::kAny, &onWheel, NULL))
         printf("[Wheel] no room on the MOST client: steering wheel keys are not observed\n");
@@ -542,6 +604,7 @@ int main(int argc, char** argv) {
             pthread_mutex_unlock(&g_mx);
         }
     }
+    if (g_promptBuilt) { connectionCmd(most, 0x054, g_promptConn); unlink(kPromptReady); usleep(200000); }
     if (sourceSubscribed) { sourceNotification(most, false); usleep(200000); }
     printf("nbt_knob: end forwarded=%u dropped=%u\n", g_sent, g_dropped);
     fflush(stdout);

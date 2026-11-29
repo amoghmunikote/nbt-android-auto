@@ -977,6 +977,19 @@ int main(int argc, char** argv)
                 }
                 fclose(f);
             }
+            /* Prompts over the radio (CarPlay): only when the package has the file apple-source with the car's source id of
+             * the Apple entry under Multimedia (from the [Source] lines of knob.log). Without it, prompts stay in the
+             * sound stream and are heard only while that entry plays, as before. */
+            unsetenv("NBT_AA_PROMPT_OUT");
+            unsetenv("NBT_AUX_SOURCE");
+            if ((f = fopen("apple-source", "r")) != 0) {
+                char id[16];
+                if (fgets(id, sizeof(id), f) && strtoul(id, 0, 16) > 0) {
+                    setenv("NBT_AUX_SOURCE", id, 1);
+                    setenv("NBT_AA_PROMPT_OUT", "input_stereo_3", 1);
+                }
+                fclose(f);
+            }
             ++session;
             report("starting_decoder", session);
             if (!decoder_ready(&ndec, ndargv)) {
