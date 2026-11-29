@@ -138,6 +138,8 @@ void screen_close(void);
 /* ---- cp_audio.c / cp_mic.c ---- */
 
 int audio_start(void);    /* the A2I outputs */
+int audio_call_active(void);                     /* the iPhone has a telephony audio stream open */
+unsigned audio_far_recent(unsigned within_ms);   /* peak of the prompt / call sound played within that time, 0 = none */
 void audio_stop(void);
 int audio_stream_open(int type, const char* audio_type, unsigned long long format, unsigned long long connection,
                       const unsigned char key[32], unsigned short* data_port, unsigned short* control_port);

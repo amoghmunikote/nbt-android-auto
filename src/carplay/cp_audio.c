@@ -422,9 +422,22 @@ static void clamp(int* v)
         *v = -32768;
 }
 
+static volatile unsigned g_far_peak;   /* what the mic code may hear back: the last prompt / call sound played */
+static volatile long long g_far_ms;
+
+int audio_call_active(void)
+{
+    return g_s[0].on && !g_s[0].closing && !strcmp(g_s[0].audio_type, "telephony");
+}
+
+unsigned audio_far_recent(unsigned within_ms)
+{
+    return ms_now() - g_far_ms <= (long long)within_ms ? g_far_peak : 0;
+}
+
 static void mix_main(short* o, unsigned frames)
 {
-    unsigned i;
+    unsigned i, peak = 0;
     pthread_mutex_lock(&g_m);
     for (i = 0; i < frames; ++i) {
         int ml = 0, mr = 0, pl = 0, pr = 0, l, r;
@@ -434,6 +447,11 @@ static void mix_main(short* o, unsigned frames)
             g_duck -= 1.0 / 2400;
         else if (!p && g_duck < 1.0)
             g_duck += 1.0 / 24000;
+        if (p) {
+            const unsigned a = (unsigned)(pl < 0 ? -pl : pl), b = (unsigned)(pr < 0 ? -pr : pr);
+            if (a > peak) peak = a;
+            if (b > peak) peak = b;
+        }
         l = (m ? (int)(ml * g_duck) : 0) + pl;
         r = (m ? (int)(mr * g_duck) : 0) + pr;
         clamp(&l);
@@ -442,6 +460,10 @@ static void mix_main(short* o, unsigned frames)
         o[2 * i + 1] = (short)r;
     }
     pthread_mutex_unlock(&g_m);
+    if (peak > 300) {
+        g_far_peak = peak;
+        g_far_ms = ms_now();
+    }
 }
 
 static void mix_prompt(short* o, unsigned frames)

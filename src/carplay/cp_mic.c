@@ -34,7 +34,14 @@ static void* mic_thread(void* arg)
     const char* endpoint = getenv("NBT_MIC_ENDPOINT") ? getenv("NBT_MIC_ENDPOINT") : "/output_multich_0";
     const unsigned in_rate = getenv("NBT_MIC_RATE") ? (unsigned)atoi(getenv("NBT_MIC_RATE")) : 22050;
     const unsigned in_ch = getenv("NBT_MIC_CHANNELS") ? (unsigned)atoi(getenv("NBT_MIC_CHANNELS")) : 4;
-    const int gain = getenv("NBT_MIC_GAIN") ? atoi(getenv("NBT_MIC_GAIN")) : 4;
+    const int gain = getenv("NBT_MIC_GAIN") ? atoi(getenv("NBT_MIC_GAIN")) : 4;   /* the most; it comes down by itself while the mic clips */
+    /* Calls: the speaker sound comes back into the car's microphone. This is no echo canceller (that needs recordings from the car),
+     * only a suppressor: while a call is open and call / prompt sound was played in the last 150 ms the mic is turned down to
+     * NBT_CALL_ECHO_ATT percent (default 15) with a short release; NBT_CALL_ECHO=0 turns it off. Double talk is cut too. */
+    const int echo_on = !(getenv("NBT_CALL_ECHO") && getenv("NBT_CALL_ECHO")[0] == '0');
+    const int att_q8 = (getenv("NBT_CALL_ECHO_ATT") ? atoi(getenv("NBT_CALL_ECHO_ATT")) : 15) * 256 / 100;
+    int gain_q8 = gain * 256, gate_q8 = 256;
+    unsigned win_samples = 0, win_clips = 0, win_buffers = 0;
     const unsigned per_packet = g_frames > 0 ? (unsigned)g_frames : (unsigned)g_rate / 50;   /* 20 ms */
     short* pkt = (short*)malloc(per_packet * 2 * (unsigned)g_channels);
     unsigned char* wire = (unsigned char*)malloc(12 + per_packet * 2 * (unsigned)g_channels + 16 + 8);
@@ -89,14 +96,23 @@ static void* mic_thread(void* arg)
             continue;
         sm = (const short*)buf;
         count = size / (2 * in_ch);
+        if (echo_on) {   /* once per buffer (~12 ms) */
+            const int target = audio_call_active() && audio_far_recent(150) ? att_q8 : 256;
+            gate_q8 = gate_q8 > target ? (gate_q8 - 96 < target ? target : gate_q8 - 96) : (gate_q8 + 16 > target ? target : gate_q8 + 16);
+        }
         for (f = 0; f < count; ++f, sm += in_ch) {
             const int cur = in_ch > 1 ? (sm[0] + sm[1]) / 2 : sm[0];
             while (pos < (unsigned)g_rate) {   /* outputs between prev and cur */
-                int v = (prev + (int)((long long)(cur - prev) * pos / g_rate)) * gain, k;
-                if (v > 32767)
+                int v = (int)((long long)(prev + (int)((long long)(cur - prev) * pos / g_rate)) * gain_q8 / 256 * gate_q8 / 256), k;
+                ++win_samples;
+                if (v > 32767) {
                     v = 32767;
-                if (v < -32768)
+                    ++win_clips;
+                }
+                if (v < -32768) {
                     v = -32768;
+                    ++win_clips;
+                }
                 for (k = 0; k < g_channels; ++k)
                     pkt[n * g_channels + k] = (short)v;
                 if (++n == per_packet) {
@@ -123,6 +139,16 @@ static void* mic_thread(void* arg)
                     ts += per_packet;
                     ++sent;
                     n = 0;
+                    if (++win_buffers == 50) {   /* every second: the gain follows the clipping (DiPlay saw a fifth of the call samples clip) */
+                        if (win_clips * 200 > win_samples && gain_q8 > 256)
+                            gain_q8 = gain_q8 * 3 / 4 < 256 ? 256 : gain_q8 * 3 / 4;
+                        else if (!win_clips && gain_q8 < gain * 256)
+                            gain_q8 += gain_q8 / 16 + 1 > gain * 256 - gain_q8 ? gain * 256 - gain_q8 : gain_q8 / 16 + 1;
+                        if (gain_q8 != gain * 256 || win_clips)
+                            say("mic: gain %d.%02d, %u clipped of %u samples, echo gate %d%%", gain_q8 / 256, gain_q8 % 256 * 100 / 256, win_clips,
+                                win_samples, gate_q8 * 100 / 256);
+                        win_samples = win_clips = win_buffers = 0;
+                    }
                 }
                 pos += in_rate;
             }
