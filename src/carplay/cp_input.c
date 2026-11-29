@@ -10,6 +10,9 @@
  *   media keys: PLAY_PAUSE 85, PLAY 126, PAUSE 127, NEXT 87, PREVIOUS 88 -> the media HID (1 play, 2 pause,
  *   3 play/pause, 4 next, 5 previous; then 0)
  *   voice (84, the long press of the steering wheel button) -> Siri
+ *   calls: CALL (5) -> the telephony HID, 1 = hook switch (answers a ringing call), ENDCALL (6) -> 3 = drop (ends or
+ *   declines; the indexes follow the descriptor: 0 none, 1 hook switch, 2 flash, 3 drop, 4 phone mute, 5.. keypad), then 0.
+ *   For tests without a key: the line "T <index>" (e.g. echo "T 1" > input.fifo).
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -40,6 +43,14 @@ static void media(unsigned code)
     airplay_hid(HID_MEDIA, &r, 1);
 }
 
+static void phone(unsigned code)
+{
+    unsigned char r = (unsigned char)code;
+    airplay_hid(HID_PHONE, &r, 1);
+    r = 0;
+    airplay_hid(HID_PHONE, &r, 1);
+}
+
 static void line(const char* l)
 {
     unsigned code;
@@ -53,6 +64,13 @@ static void line(const char* l)
             value -= step;
         }
         knob(0, 0, 0);
+        return;
+    }
+    if (sscanf(l, "T %u", &code) == 1) {   /* test line: a telephony index, 1..17 */
+        if (code >= 1 && code <= 17) {
+            say("input: telephony %u", code);
+            phone(code);
+        }
         return;
     }
     if (sscanf(l, "K %u %d", &code, &value) != 2)
@@ -102,6 +120,18 @@ static void line(const char* l)
     case 84:
         if (value)
             airplay_siri();
+        break;
+    case 5:   /* KEYCODE_CALL */
+        if (value) {
+            say("input: call key -> hook switch");
+            phone(1);
+        }
+        break;
+    case 6:   /* KEYCODE_ENDCALL */
+        if (value) {
+            say("input: end-call key -> drop");
+            phone(3);
+        }
         break;
     default:
         break;

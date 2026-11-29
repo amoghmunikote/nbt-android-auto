@@ -39,7 +39,10 @@ Versions are named after the build date of the installer payload.
   (a main source, A2I `input_stereo_1`, as valinet's fork) instead of `0xb8`; `audioconn` accepts `f6` too. Not car-tested.
 - **CarPlay sound over USB (opt-in, same file `usb-sound.f6`, not car-tested):** a CarPlay session then plays media into `input_stereo_1`
   itself (no FIFO, no iPod entry), `native_service` builds connection `f6` with `audioconn` and removes it after the session;
-  prompts go to `input_stereo_3` over `b8` while another source plays. Calls are not handled yet.
+  prompts go to `input_stereo_3` over `b8` while another source plays.
+- **CarPlay calls, first step (not car-tested):** `nbt_carplay` sends the telephony HID reports: key code CALL (5) = hook switch (answer),
+  ENDCALL (6) = drop (end / decline); test line `echo "T 1" > input.fifo`. Package file `com-call` maps the COM hard key to CALL (5, or the code
+  in the file) instead of iDrive's phone menu (applies to Android Auto too). Echo and mic level for calls are open.
 - **60 fps (opt-in):** the package file `decoder.60fps` makes the session ask the phone for 60 pictures a second
   instead of 30 (patch 0004, valinet). Default unchanged; may load the head unit's CPU more.
 - **Session robustness:** a stall of up to 15 s (was 5) freezes the picture instead of ending the session; USB reads wait

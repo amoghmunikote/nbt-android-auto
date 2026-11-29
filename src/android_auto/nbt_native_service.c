@@ -991,6 +991,20 @@ int main(int argc, char** argv)
          * is on screen (Android Auto: the car's microphone goes to the phone, aa_mic; CarPlay: cp_mic); a short press stays
          * with BMW's voice control. NBT_PTT_ASSISTANT=0 leaves the long press to iDrive too. */
         setenv("NBT_PTT_ASSISTANT", "1", 0);
+        /* The package file com-call: the COM hard key goes to the phone as CALL (5, or the number in the file) instead of staying
+         * with iDrive's phone menu. CarPlay: nbt_carplay sends the telephony hook switch (answer). Off by default. */
+        {
+            FILE* cf = fopen("com-call", "r");
+            char kc[16];
+            long code = 5;
+            if (cf) {
+                if (fgets(kc, sizeof(kc), cf) && atol(kc) > 0)
+                    code = atol(kc);
+                fclose(cf);
+                snprintf(kc, sizeof(kc), "%ld", code);
+                setenv("NBT_KEY_COM", kc, 1);
+            }
+        }
         setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
         knob = spawn(args, 0, "knob.log");
         setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);

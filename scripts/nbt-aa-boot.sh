@@ -64,6 +64,9 @@ if test -f $P/audioconn; then cp $P/audioconn $R/audioconn && chmod 700 $R/audio
 if test -e $P/usb-sound; then touch $R/usb-sound; echo 'audio: usb-sound requested (Android Auto sessions without the iPod path)'; fi
 if test -e $P/usb-sound.f6; then touch $R/usb-sound $R/usb-sound.f6; echo 'audio: usb-sound.f6: connection f6, input_stereo_1'; fi
 if test -e $P/bt-audio; then touch $R/bt-audio; fi
+# COM hard key -> CALL key code to the phone (CarPlay: answer; $P/com-call may hold another key code), off by default
+rm -f $R/com-call
+if test -e $P/com-call; then cp $P/com-call $R/com-call; fi
 rm -f $R/wal.args $R/shadow.path
 # the plugin page exists: the phone is only switched after the page was opened once
 if test -e /fs/ram3/nbt-aa-hidden -o -e /fs/ram3/nbt-aa-request; then touch $R/gate.mode; fi
