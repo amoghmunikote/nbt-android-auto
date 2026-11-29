@@ -742,7 +742,7 @@ int main(int argc, char** argv)
     setenv("NBT_CAR_YEAR", "2014", 1);
     setenv("NBT_HU_MODEL", "HU_NBT", 1);
     setenv("NBT_SDR_DROP", "2,4,9", 1); /* services not offered to the phone (see NBT-AAD sdr_builder) */
-    setenv("NBT_RX_TIMEOUT_S", "5", 1);
+    setenv("NBT_RX_TIMEOUT_S", "15", 1);   /* valinet: a short stall freezes the picture instead of ending the session; was 5 */
 
     /* ---- mode switches (files in the runtime directory) ---- */
     /* Old experimental mode: if shadow.path names a file under /fs/usb0/, nbt_live_file shadows that file with the live

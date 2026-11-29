@@ -186,7 +186,7 @@ static int capture_transfer(void* context,int input,unsigned char* data,unsigned
      * after 94 s of normal streaming): a bulk IN read gave up after 2 s without data, which ended the reader and the
      * session, while the session itself allows 5 s of silence (NBT_RX_TIMEOUT_S). Now 8 s per IN read, so the session's
      * own rule decides, and a failure is logged with its USB status: a real USB drop can be told from a pause. */
-    rc=bulk_transfer_t(c->urb[input],c->pipe[input],c->dma[input],*size,input,&status,&actual,input?8000:2000);
+    rc=bulk_transfer_t(c->urb[input],c->pipe[input],c->dma[input],*size,input,&status,&actual,input?20000:2000);   /* the session now allows 15 s of silence (native_service), valinet 2026-11-19 */
     if(rc!=EOK || (status&USBD_URB_STATUS_MASK)!=USBD_STATUS_CMP || actual>*size){
         printf("AA_USB_%s_FAILED rc=%d status=%08x bytes=%u\n",input?"IN":"OUT",rc,(unsigned)status,(unsigned)actual);
         return 0;
