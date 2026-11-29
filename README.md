@@ -36,6 +36,16 @@ decoding, CarPlay and the head unit reset are his work, see [Credits](#credits).
 - **Navigation in the instrument cluster** (6WB cluster) while Google Maps or Apple Maps guides a route: arrow,
   distance bar, street name; with Android Auto also motorway/road shields and lanes (lanes not yet confirmed with a
   real phone); with CarPlay roundabouts with their exit and the lanes of Apple Maps. BMW navigation takes priority when it guides itself.
+- **Night mode** (Android Auto, new, not car-tested): maps go dark when the headlights are on (the NBT has no day/night
+  data, so the headlights stand in).
+- **Parking assistant** (new, not car-tested): the picture steps aside while the park distance control is on screen and
+  comes back when it closes (`nbt_knob` sends MENU to iDrive as the controller would, because iDrive otherwise stays on
+  its parking screen).
+- **Hold BACK to show** (new, not car-tested): holding BACK for 700 ms brings a running session to the front from any
+  screen. Off with the file `hold-back-off` in `/var/opt/hmi/data/rw/NbtAndroidAutoRT`.
+- **Assistant and car microphone** (new, not car-tested): Google Assistant (Android Auto) hears the car's microphone; a
+  long press of the steering-wheel voice button starts the Assistant or Siri, a short press stays with BMW's voice
+  control (`NBT_MIC=0` / `NBT_PTT_ASSISTANT=0` turn these off).
 - **Restart buttons** on the page: **Restart Android Auto** restarts only the service and saves a diagnostic snapshot
   first; **Restart NBT** restarts the whole head unit after a confirmation.
 
@@ -69,6 +79,10 @@ minutes it asks whether to trust this device, confirm that with the iPhone's cod
 later connections take about 10 to 20 seconds.
 
 Navigation prompts of Android Auto still come from the phone over its normal Bluetooth connection.
+
+**Audio source log (new):** `nbt_knob` now logs the car's audio source table (`[Source]` lines in `knob.log`: the id of
+each source, calls as connection 090/093). Nothing is switched. It prepares prompts over the radio and pausing music
+during calls; to finish it, select the Apple entry under Multimedia in the car and note its id from the log.
 
 ## Known limitations
 
@@ -204,6 +218,16 @@ The same address is also the place to reach me with questions or suggestions.
 
 ## What's next
 
+Ported from valinet's fork (see [CHANGELOG.md](CHANGELOG.md), "Unreleased"): night mode, parking assistant, hold BACK,
+Android Auto microphone and assistant long press. All compiled with the QNX 6.5 compiler only, none driven in a car yet.
+Still open from that fork, kept out on purpose because they depend on its `f6` sound source or its full-screen hold page:
+- **Prompts over the radio** (Android Auto and CarPlay): CarPlay's audio code already has it, but nothing builds the
+  car's prompt connection yet; needs the Apple entry's source id from the log above.
+- **Pause the phone's music during calls** in iDrive: needs the same source table; may be unnecessary, the car might
+  already do it for the Apple source.
+- Tilts and BACK that never reach iDrive's split screen (valinet's `TerminalUI` hold page): a rebuild of the page,
+  not planned without a car.
+
 - **Android Auto: calls, the assistant and the car's microphone through the car**, as CarPlay already does it. Today
   calls run over the phone's normal Bluetooth connection, and the assistant (Gemini) does not work.
 - **CarPlay: better turn hints in the instrument cluster** (more manoeuvre types; roundabouts and lanes came with
@@ -224,6 +248,9 @@ The same address is also the place to reach me with questions or suggestions.
   - how the service keeps the decoder running, the page's buttons, and findings this project uses: iDrive performs
     each focus event only about ten times per start, every id in a page file has to be unique, and a longer wait on
     USB reads.
+
+  - the night mode, parking assistant, hold-BACK and Android Auto microphone code ported on 2026-11-28 (his permission
+    for these files under GPL-3.0-only is still to be confirmed, see [NOTICE.md](NOTICE.md));
 
   He also gave this project the permission to ship his programs in its releases. Thank you, Valentin!
 - **NBT-AAD** by nanaisu and its contributors
