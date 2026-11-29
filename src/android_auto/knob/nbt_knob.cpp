@@ -292,6 +292,96 @@ void onSourceResult(const nbt::most::View& m, void*) {
         if (FILE* f = fopen(kPromptReady, "w")) fclose(f);
     }
 }
+// --- trip computer from the cluster and the volume, for nbt_decoder's overlays (valinet's fork, car-tested there) ----------
+// iDrive's own trip computer page gets its data from the cluster over MOST: FBlock E0/00 at 0101 (valinet 2026-11-23).
+// Status payloads (big endian):
+//   509 BordcomputerAverage      00 00 01bd 01a5 0043 004a 01 01: u16, speed 1 / speed 2 / consumption 1 /
+//                                consumption 2 (x0.1; 2 = the trip computer's), speed unit, consumption unit
+//   510 BordcomputerTravelStart  00 00 07ea 17 0c 04 0b: u16, year, day, hour, minute, month
+//   511 BordcomputerTravelData   00 00 0000 2c 001e 0000: u16, hours, minutes, km, s16
+// A Get from our own device every 30 s keeps them fresh. Latest values go to /fs/ram3/nbt-aa-tripkombi (key=value lines)
+// whenever one changes. NBT_TRIP=0 off. Without the overlay ("Show info overlay") nobody reads the file.
+const char* const kTripKombi = "/fs/ram3/nbt-aa-tripkombi";
+pthread_mutex_t g_tripMx = PTHREAD_MUTEX_INITIALIZER;
+int g_tripStartH = -1, g_tripStartM = -1, g_tripHours = -1, g_tripMin = -1, g_tripKm = -1, g_tripCons = -1, g_tripSpeed = -1;
+bool g_tripDirty = false;
+bool g_trip = true;
+long long g_tripNextGet = 0;
+unsigned be16(const uint8_t* p) { return (unsigned)p[0] << 8 | p[1]; }
+void setTrip(int& v, int x) { if (v != x) { v = x; g_tripDirty = true; } }
+
+void onTripStatus(const nbt::most::View& m, void*) {
+    if (m.src != 0x0101 || m.op != 0xC) return;
+    pthread_mutex_lock(&g_tripMx);
+    if (m.fkt == 0x509 && m.len >= 10) {
+        setTrip(g_tripSpeed, (int)be16(m.data + 4));
+        setTrip(g_tripCons, (int)be16(m.data + 8));
+    } else if (m.fkt == 0x510 && m.len >= 8) {
+        setTrip(g_tripStartH, m.data[5] < 24 ? m.data[5] : -1);
+        setTrip(g_tripStartM, m.data[6] < 60 ? m.data[6] : -1);
+    } else if (m.fkt == 0x511 && m.len >= 7) {
+        setTrip(g_tripHours, (int)be16(m.data + 2));
+        setTrip(g_tripMin, m.data[4] < 60 ? m.data[4] : -1);
+        setTrip(g_tripKm, (int)be16(m.data + 5));
+    }
+    pthread_mutex_unlock(&g_tripMx);
+}
+
+// Volume (valinet's car trace 2026-11-27): the audio master 100F sends the HMI FBlock 20/00 fkt C08 Status, 5 bytes, once
+// per step, also on mute (level 0) and unmute: 01 00 LL 00 64 = type, level, maximum (big endian). The mute key is
+// 15/0C C04 (01 pressed). Each C08 -> one line in /fs/ram3/nbt-aa-volume for nbt_decoder's volume popup:
+// "<n> <level> <max> <muted> <type>" (n counts up). Muted: the level 0 within 1 s after the mute key, until a level
+// above 0.
+const char* const kVolumeFile = "/fs/ram3/nbt-aa-volume";
+long long g_muteKeyAt = -100000;
+bool g_muted = false;
+void onMuteKey(const nbt::most::View& m, void*) {
+    if (m.len >= 1 && m.data[0] == 0x01) g_muteKeyAt = nowMs();
+}
+void onVolume(const nbt::most::View& m, void*) {
+    static unsigned long n = 0;
+    if (m.len < 5) return;
+    const unsigned level = be16(m.data + 1), max = be16(m.data + 3);
+    if (level == 0 && nowMs() - g_muteKeyAt < 1000) g_muted = true;
+    else if (level > 0) g_muted = false;
+    char line[64], tmp[64];
+    const int k = snprintf(line, sizeof(line), "%lu %u %u %d %u\n", ++n, level, max, g_muted ? 1 : 0, m.data[0]);
+    snprintf(tmp, sizeof(tmp), "%s.tmp", kVolumeFile);
+    const int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return;
+    const bool ok = write(fd, line, (size_t)k) == k;
+    close(fd);
+    if (ok) rename(tmp, kVolumeFile);
+    if (n <= 20) printf("[Volume] %u of %u%s (type %u)\n", level, max, g_muted ? ", muted" : "", m.data[0]);
+}
+
+void tripIfNeeded(nbt::most::Client& most) {
+    if (!g_trip || most.state() != nbt::most::kUp) return;
+    const long long now = nowMs();
+    if (now >= g_tripNextGet) {
+        g_tripNextGet = now + 30000;
+        static const uint16_t fkts[] = { 0x509, 0x510, 0x511 };
+        for (size_t i = 0; i < 3; ++i) {
+            nbt::most::Msg q;
+            q.txType = 0; q.varTag = 1; q.varVal = 0;
+            q.dst = 0x0101; q.src = (uint16_t)most.deviceId(); q.fblock = 0xE0; q.inst = 0x00; q.fkt = fkts[i]; q.opType = 0x1;
+            q.hdrTag = 0xFFFFu;
+            most.send(q);
+        }
+    }
+    pthread_mutex_lock(&g_tripMx);
+    if (!g_tripDirty) { pthread_mutex_unlock(&g_tripMx); return; }
+    g_tripDirty = false;
+    char buf[200];
+    const int n = snprintf(buf, sizeof(buf), "start=%d:%02d\nhours=%d\nminutes=%d\nkm=%d\ncons=%d\nspeed=%d\n", g_tripStartH,
+                           g_tripStartM < 0 ? 0 : g_tripStartM, g_tripHours, g_tripMin, g_tripKm, g_tripCons, g_tripSpeed);
+    pthread_mutex_unlock(&g_tripMx);
+    const int fd = open("/fs/ram3/nbt-aa-tripkombi.new", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return;
+    const bool ok = write(fd, buf, (size_t)n) == n;
+    close(fd);
+    if (ok) rename("/fs/ram3/nbt-aa-tripkombi.new", kTripKombi);
+}
 // main loop: (re-)register whenever the link comes up
 void sourceIfNeeded(nbt::most::Client& most, bool& subscribed) {
     if (!g_sourceLog) return;
@@ -570,6 +660,10 @@ int main(int argc, char** argv) {
         (!most.addRoute(0x03, 0x00, 0x053, nbt::most::kAny, &onSourceResult, NULL) ||
          !most.addRoute(0x03, 0x00, 0x054, nbt::most::kAny, &onSourceResult, NULL)))
         printf("[Knob] no room for the connection result routes\n");
+    g_trip = !(getenv("NBT_TRIP") && getenv("NBT_TRIP")[0] == '0');
+    if (g_trip && !most.addRoute(0xE0, 0x00, nbt::most::kAny, 0xC, &onTripStatus, NULL)) printf("[Knob] no room for the trip route\n");
+    if (!most.addRoute(0x20, 0x00, 0xC08, 0xC, &onVolume, NULL) || !most.addRoute(0x15, 0x0C, 0xC04, 0xC, &onMuteKey, NULL))
+        printf("[Knob] no room for the volume routes\n");
     g_backLongMs = getenv("NBT_BACK_LONG_MS") ? atoi(getenv("NBT_BACK_LONG_MS")) : 700;
     if (!most.addRoute(0x15, nbt::most::kAny, nbt::most::kAny, nbt::most::kAny, &onWheel, NULL))
         printf("[Wheel] no room on the MOST client: steering wheel keys are not observed\n");
@@ -592,7 +686,7 @@ int main(int argc, char** argv) {
     bool sourceSubscribed = false;
     while (!g_stop) {
         usleep(50000);
-        if (!trace) { hmiKeysIfNeeded(most); holdBackIfNeeded(); sourceIfNeeded(most, sourceSubscribed); }
+        if (!trace) { hmiKeysIfNeeded(most); holdBackIfNeeded(); sourceIfNeeded(most, sourceSubscribed); tripIfNeeded(most); }
         clock_gettime(CLOCK_MONOTONIC, &t);
         long el = (long)(t.tv_sec - t0.tv_sec);
         if (seconds && el >= seconds) break;
