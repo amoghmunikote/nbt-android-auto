@@ -42,7 +42,15 @@ Versions are named after the build date of the installer payload.
   prompts go to `input_stereo_3` over `b8` while another source plays.
 - **CarPlay calls, first step (not car-tested):** `nbt_carplay` sends the telephony HID reports: key code CALL (5) = hook switch (answer),
   ENDCALL (6) = drop (end / decline); test line `echo "T 1" > input.fifo`. Package file `com-call` maps the COM hard key to CALL (5, or the code
-  in the file) instead of iDrive's phone menu (applies to Android Auto too). Echo and mic level for calls are open.
+  in the file) instead of iDrive's phone menu (applies to Android Auto too).
+- **Calls, more (not car-tested):** the wheel's phone button (MOST 15/02 fkt 400, found by valinet) goes to the phone as key 79; CarPlay answers a
+  ringing / held call (hook switch) and ends an active one (drop), from the iPhone's call state (`CallStateUpdate`, new in `cp_iap2.c`). The car's
+  microphone gain follows clipping (the set gain is the most), and while a call is open and call / prompt sound was just played the mic is turned
+  down (`NBT_CALL_ECHO=0` off, `NBT_CALL_ECHO_ATT` percent, default 15): a suppressor, not a real echo canceller. Siri / calls while another source
+  plays build `b8` (mutes it) from the speech / mic state (`nbt_knob`, file `nbt-aa-aux` from `native_service`).
+- **CarPlay direct audio:** the media rate is trimmed to the car's clock (queue level, at most 1.5 %, `NBT_CP_DRIFT=0` off); the log shows `rate trim`.
+- **Wheel roller in f6 mode:** with sound on `f6` (`usb-sound.f6`, CarPlay over USB) `nbt_knob` sends roller up / down as previous / next (88 / 87) and
+  the roller push as play / pause (85) while the car is on that source (valinet's handling, reduced; `NBT_WHEEL=0` off, `NBT_WHEEL_UP/DOWN/PUSH`).
 - **60 fps (opt-in):** the package file `decoder.60fps` makes the session ask the phone for 60 pictures a second
   instead of 30 (patch 0004, valinet). Default unchanged; may load the head unit's CPU more.
 - **Session robustness:** a stall of up to 15 s (was 5) freezes the picture instead of ending the session; USB reads wait

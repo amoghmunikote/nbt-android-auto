@@ -566,6 +566,22 @@ static void now_playing(const unsigned char* p, unsigned n)
     np_write();
 }
 
+/* CallStateUpdate (4155; valinet, car 2026-11-27): Status (parameter 2): 0 disconnected, 1 sending, 2 ringing, 3 connecting, 4 active,
+ * 5 held, 6 disconnecting; Direction (3): 1 incoming, 2 outgoing. The phone button answers or ends over the telephony HID. */
+volatile int g_call_status;
+
+static void call_state(const unsigned char* p, unsigned n)
+{
+    static const char* const names[] = {"disconnected", "sending", "ringing", "connecting", "active", "held", "disconnecting"};
+    unsigned len;
+    const unsigned char* v = prm_find(p, n, 2, &len);
+    const unsigned char* d = prm_find(p, n, 3, &len);
+    if (!v)
+        return;
+    g_call_status = v[0];
+    say("iap2: call %s%s", v[0] < 7 ? names[v[0]] : "?", !d ? "" : d[0] == 1 ? " (incoming)" : d[0] == 2 ? " (outgoing)" : "");
+}
+
 static void on_message(unsigned id, const unsigned char* p, unsigned n)
 {
     unsigned char out[1400], sig[128];
@@ -623,6 +639,9 @@ static void on_message(unsigned id, const unsigned char* p, unsigned n)
         g_l.authenticated = 1;
         if (!g_l.started)
             start_control();
+        break;
+    case 0x4155:
+        call_state(p, n);
         break;
     case 0x4300:
         if ((v = prm_find(p, n, 0, &len)) != 0) {

@@ -12,6 +12,8 @@
  *   voice (84, the long press of the steering wheel button) -> Siri
  *   calls: CALL (5) -> the telephony HID, 1 = hook switch (answers a ringing call), ENDCALL (6) -> 3 = drop (ends or
  *   declines; the indexes follow the descriptor: 0 none, 1 hook switch, 2 flash, 3 drop, 4 phone mute, 5.. keypad), then 0.
+ *   HEADSETHOOK (79, the wheel's phone button): hook switch while ringing / held, drop while active, sending or connecting
+ *   (the call state comes from the iPhone, cp_iap2.c).
  *   For tests without a key: the line "T <index>" (e.g. echo "T 1" > input.fifo).
  */
 #include <errno.h>
@@ -121,6 +123,22 @@ static void line(const char* l)
         if (value)
             airplay_siri();
         break;
+    case 79: { /* KEYCODE_HEADSETHOOK: the wheel's phone button (nbt_knob, 15/02 fkt 400). Car 2026-11-27 (valinet): the hook switch
+               * answers a ringing call and resumes a held one, but on an active call it sometimes ended it, sometimes held it;
+               * Drop ends it and cancels a call being dialled */
+        const int st = g_call_status;
+        if (!value)
+            break;
+        if (st == 2 || st == 5) {
+            say("input: phone button, call %d: hook switch", st);
+            phone(1);
+        } else if (st == 1 || st == 3 || st == 4) {
+            say("input: phone button, call %d: drop", st);
+            phone(3);
+        } else
+            say("input: phone button, no call");
+        break;
+    }
     case 5:   /* KEYCODE_CALL */
         if (value) {
             say("input: call key -> hook switch");

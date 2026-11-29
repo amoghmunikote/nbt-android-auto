@@ -112,6 +112,7 @@ static void set_audio_mode(int carplay)
         if (saved_fifo[0]) setenv("NBT_AA_AUDIO_FIFO", saved_fifo, 1); else unsetenv("NBT_AA_AUDIO_FIFO");
         unsetenv("NBT_AUDIOCONN");
         unlink(RUNTIME_DIR "/aa-usb-sound");
+        unlink("/fs/ram3/nbt-aa-roller");
         audio_conn = 0;
         return;
     }
@@ -124,6 +125,7 @@ static void set_audio_mode(int carplay)
         unsetenv("NBT_AA_AUDIO_FIFO");
         close(open(RUNTIME_DIR "/aa-usb-sound", O_WRONLY | O_CREAT, 0644));
         audio_conn = 0xf6;
+        { FILE* rf = fopen("/fs/ram3/nbt-aa-roller", "w"); if (rf) { fputs("f6\n", rf); fclose(rf); } }
         return;
     }
     setenv("NBT_AUDIO_MODE", "browser", 1);
@@ -135,6 +137,13 @@ static void set_audio_mode(int carplay)
     unsetenv("NBT_AA_AUDIO_FIFO"); /* the session's own FIFO path (nbt_a2i_play / nbt_aa_wms) is not used */
     close(open(RUNTIME_DIR "/aa-usb-sound", O_WRONLY | O_CREAT, 0644));
     audio_conn = use_f6 ? 0xf6 : 0xb8;
+    if (use_f6) { /* f6 has no stock key handling: nbt_knob sends the roller / push as media keys while the car is on it */
+        FILE* rf = fopen("/fs/ram3/nbt-aa-roller", "w");
+        if (rf) {
+            fputs("f6\n", rf);
+            fclose(rf);
+        }
+    }
 }
 
 /* After a session: connection 0xb8 is an interrupting source (radio / Bluetooth paused while it is built). If
@@ -144,6 +153,7 @@ static void audio_route_cleanup(void)
 {
     char cmd[160];
     int r;
+    unlink("/fs/ram3/nbt-aa-roller");
     if (access("audio-route.built", F_OK) || access("audioconn", X_OK))
         return;
     snprintf(cmd, sizeof(cmd), "./audioconn -r 0x%lx >> audioconn-cleanup.log 2>&1", audio_conn ? audio_conn : 0xb8UL);

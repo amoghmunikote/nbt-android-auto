@@ -304,6 +304,70 @@ void promptRouteIfNeeded(nbt::most::Client& most) {
         printf("[Prompt] prompt over: remove %02X (handle %04X)\n", g_promptConn, h);
     }
 }
+// --- steering wheel: phone button, and the roller while our sound plays on f6 (ported from valinet's fork, car 2026-11-23 / 27) ---
+// MOST 15/02: fkt 400 phone button (01 pressed, 00 released; a copy per HMI receiver) -> key 79 (HEADSETHOOK): CarPlay answers / ends
+// over its telephony HID (cp_input.c), Android Auto gets the key too. fkt C30 roller (80 up, 7e down, 7f rest), fkt C31 roller push
+// (01 pressed, 00 released). With sound on f6 (usb-sound.f6, CarPlay over USB) f6 has no stock key handling, so while the file
+// kRollerFile exists (native_service writes the source id) and the car is on that source: up = 88 previous, down = 87 next,
+// push = 85 play / pause (NBT_WHEEL_UP / NBT_WHEEL_DOWN / NBT_WHEEL_PUSH change the codes). On the iPod path the iPod entry has the
+// roller as before: nothing is sent then. NBT_WHEEL=0 turns the whole handler off.
+const char* const kRollerFile = "/fs/ram3/nbt-aa-roller";
+unsigned g_wheelUp = 88, g_wheelDown = 87, g_wheelPush = 85;
+bool g_phoneDown = false, g_pushDown = false, g_wheelSeen = false;
+uint16_t g_wheelLastFkt = 0;
+uint8_t g_wheelLastVal = 0xFF;
+long long g_wheelLastMs = 0;
+unsigned wheelCode(const char* name, unsigned dflt) {
+    const char* v = getenv(name);
+    return v && *v ? (unsigned)strtoul(v, 0, 10) : dflt;
+}
+void wheelKeyLine(unsigned key, int down, const char* what) {
+    char line[48];
+    const int n = snprintf(line, sizeof(line), "K %u %d\n", key, down);
+    if (n <= 0 || n >= (int)sizeof(line)) return;
+    printf("[Wheel] %s %s", what, line);
+    forward(line, (size_t)n);
+}
+bool rollerHere() {   // our sound is on f6 and the car is on it (or not known yet)
+    FILE* f = fopen(kRollerFile, "r");
+    char t[16] = {0};
+    if (!f) return false;
+    if (!fgets(t, sizeof(t), f)) t[0] = 0;
+    fclose(f);
+    return t[0] && (g_lastSource < 0 || g_lastSource == (int)strtoul(t, 0, 16));
+}
+bool g_wheelF6On = true;   // NBT_WHEEL=0
+// true = taken here (the phone button, or the roller while our sound is on f6): the key map below does not see it
+bool wheelF6(const nbt::most::View& m) {
+    if (!g_wheelF6On || m.len < 1 || m.inst != 0x02) return false;
+    if (m.fkt == 0x400 && m.data[0] <= 1) {   // phone button
+        if ((m.data[0] == 1) != g_phoneDown) {
+            g_phoneDown = m.data[0] == 1;
+            wheelKeyLine(79, g_phoneDown ? 1 : 0, "PHONE");
+        }
+        return true;
+    }
+    if (m.fkt != 0xC30 && m.fkt != 0xC31) return false;
+    const uint8_t v = m.data[0];
+    const long long t = nowMs();
+    if (m.fkt == g_wheelLastFkt && v == g_wheelLastVal && t - g_wheelLastMs < 40) return true;   // the same message once per HMI receiver
+    g_wheelLastFkt = m.fkt; g_wheelLastVal = v; g_wheelLastMs = t;
+    if (m.fkt == 0xC30 && !g_wheelSeen) { g_wheelSeen = true; return rollerHere(); }   // the first status after the start is a baseline, no key
+    if (!rollerHere()) return false;
+    if (m.fkt == 0xC30) {
+        const unsigned key = v == 0x80 ? g_wheelUp : v == 0x7e ? g_wheelDown : 0;
+        if (!key) return true;
+        wheelKeyLine(key, 1, v == 0x80 ? "ROLLER_UP" : "ROLLER_DOWN");
+        wheelKeyLine(key, 0, v == 0x80 ? "ROLLER_UP" : "ROLLER_DOWN");
+    } else if (v == 1 && !g_pushDown) {
+        g_pushDown = true;
+    } else if (v == 0 && g_pushDown) {
+        g_pushDown = false;
+        wheelKeyLine(g_wheelPush, 1, "ROLLER_PUSH");
+        wheelKeyLine(g_wheelPush, 0, "ROLLER_PUSH");
+    }
+    return true;
+}
 // 100E's answer to our build / remove: ResultAck (D) or ErrorAck (9, "06 nn" = parameter nn wrong, 42 not available)
 void onSourceResult(const nbt::most::View& m, void*) {
     if ((m.fkt != 0x053 && m.fkt != 0x054) || m.len < 2 || m.data[0] == 0x00) return;  // handles below 0x0100: the HMI's
@@ -553,6 +617,7 @@ void onWheel(const nbt::most::View& m, void*) {
         text[n] = 0;
         printf("[Wheel] 15/%02X fkt=%03X op=%X:%s\n", m.inst, m.fkt, m.op, text);
     }
+    if (wheelF6(m)) return;
     if (!m.len) return;
     loadWheelMap();
     for (int i = 0; i < g_wheel_map_n; ++i) {
@@ -684,6 +749,8 @@ int main(int argc, char** argv) {
         (!most.addRoute(0x03, 0x00, 0x053, nbt::most::kAny, &onSourceResult, NULL) ||
          !most.addRoute(0x03, 0x00, 0x054, nbt::most::kAny, &onSourceResult, NULL)))
         printf("[Knob] no room for the connection result routes\n");
+    g_wheelF6On = !(getenv("NBT_WHEEL") && getenv("NBT_WHEEL")[0] == '0');
+    g_wheelUp = wheelCode("NBT_WHEEL_UP", 88); g_wheelDown = wheelCode("NBT_WHEEL_DOWN", 87); g_wheelPush = wheelCode("NBT_WHEEL_PUSH", 85);
     g_trip = !(getenv("NBT_TRIP") && getenv("NBT_TRIP")[0] == '0');
     if (g_trip && !most.addRoute(0xE0, 0x00, nbt::most::kAny, 0xC, &onTripStatus, NULL)) printf("[Knob] no room for the trip route\n");
     if (!most.addRoute(0x20, 0x00, 0xC08, 0xC, &onVolume, NULL) || !most.addRoute(0x15, 0x0C, 0xC04, 0xC, &onMuteKey, NULL))

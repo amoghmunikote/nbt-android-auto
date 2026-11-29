@@ -60,6 +60,7 @@ struct cp_options {
     int knob_invert;
 };
 extern struct cp_options g_opt;
+extern volatile int g_call_status;   /* the iPhone's call state (CallStateUpdate): 0 none, 1 sending, 2 ringing, 3 connecting, 4 active, 5 held, 6 ending */
 extern volatile int g_stop;            /* the whole program ends */
 void cp_reached(int step);             /* a --stop-after step is done */
 
