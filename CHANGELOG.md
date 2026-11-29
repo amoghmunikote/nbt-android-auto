@@ -37,6 +37,9 @@ Versions are named after the build date of the installer payload.
   `aa-usb-sound`). CarPlay keeps the iPod path; a refused route (`audio-route.failed`) or `bt-audio` falls back for the
   next session. Off by default: nothing changes without the file. Variant `usb-sound.f6`: the same, but connection `0xf6`
   (a main source, A2I `input_stereo_1`, as valinet's fork) instead of `0xb8`; `audioconn` accepts `f6` too. Not car-tested.
+- **CarPlay sound over USB (opt-in, same file `usb-sound.f6`, not car-tested):** a CarPlay session then plays media into `input_stereo_1`
+  itself (no FIFO, no iPod entry), `native_service` builds connection `f6` with `audioconn` and removes it after the session;
+  prompts go to `input_stereo_3` over `b8` while another source plays. Calls are not handled yet.
 - **60 fps (opt-in):** the package file `decoder.60fps` makes the session ask the phone for 60 pictures a second
   instead of 30 (patch 0004, valinet). Default unchanged; may load the head unit's CPU more.
 - **Session robustness:** a stall of up to 15 s (was 5) freezes the picture instead of ending the session; USB reads wait

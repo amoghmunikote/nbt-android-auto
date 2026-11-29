@@ -92,10 +92,10 @@ static void set_audio_mode(int carplay)
         snprintf(saved_fifo, sizeof(saved_fifo), "%s", f ? f : "");
         saved_env = 1;
     }
-    if (carplay)
-        why = "CarPlay session";
-    else if (access("usb-sound", F_OK))
-        why = "no usb-sound file";
+    /* CarPlay is direct only with usb-sound.f6 (nbt_carplay then plays into input_stereo_1 itself, no FIFO); Android Auto
+     * with usb-sound (b8) or usb-sound.f6. */
+    if (carplay ? access("usb-sound.f6", F_OK) : access("usb-sound", F_OK))
+        why = carplay ? "CarPlay session" : "no usb-sound file";
     else if (!access("bt-audio", F_OK))
         why = "bt-audio switch";
     else if (!access("audio-route.failed", F_OK))
@@ -116,7 +116,16 @@ static void set_audio_mode(int carplay)
         return;
     }
     use_f6 = !access("usb-sound.f6", F_OK);
-    printf("audio: Android Auto over USB, connection %s (usb-sound)\n", use_f6 ? "0xf6" : "0xb8");
+    printf("audio: %s over USB, connection %s (usb-sound)\n", carplay ? "CarPlay" : "Android Auto", use_f6 ? "0xf6" : "0xb8");
+    if (carplay) { /* nbt_carplay's own A2I output: media on input_stereo_1 (f6), prompts on input_stereo_3 over b8 while another source plays */
+        setenv("NBT_AA_MEDIA_OUT", "input_stereo_1", 1);
+        setenv("NBT_AA_PROMPT_OUT", "input_stereo_3", 1);
+        setenv("NBT_AUX_SOURCE", "f6", 1);
+        unsetenv("NBT_AA_AUDIO_FIFO");
+        close(open(RUNTIME_DIR "/aa-usb-sound", O_WRONLY | O_CREAT, 0644));
+        audio_conn = 0xf6;
+        return;
+    }
     setenv("NBT_AUDIO_MODE", "browser", 1);
     setenv("NBT_SDR_DROP", "2,4", 1); /* keep the media sink (ch 9) */
     setenv("NBT_BROWSER_CONN", use_f6 ? "0xf6" : "0xb8", 1);
@@ -1084,12 +1093,14 @@ int main(int argc, char** argv)
                 sleep(2);
                 continue;
             }
-            set_audio_mode(1); /* CarPlay keeps the iPod sound path whatever usb-sound says */
+            set_audio_mode(1); /* CarPlay: the iPod sound path, unless the package file usb-sound.f6 asks for connection f6 */
             snprintf(cpname, sizeof(cpname), "carplay-%u.log", session);
             setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
             carplay = spawn(cpargv, 0, cpname);
             setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
             report("running", session);
+            if (audio_conn == 0xf6 && !access("audioconn", X_OK) && system("./audioconn -b 0xf6 >> audioconn.log 2>&1"))
+                note("CarPlay over USB: the car did not grant connection f6 (audioconn.log); the next session uses the normal path");
             began = ms();
             while (!stopping && alive(&carplay) && alive(&ndec)) {
                 usleep(200000);
@@ -1098,6 +1109,7 @@ int main(int argc, char** argv)
             }
             report("draining", session);
             end(&carplay);
+            audio_route_cleanup(); /* removes f6 again */
             if (ms() - began >= 60000)
                 carplay_failures = 0;
             else if (++carplay_failures >= 3) {
