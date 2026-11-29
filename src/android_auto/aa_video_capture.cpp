@@ -602,6 +602,10 @@ void focus_request(bool projected, uint32_t reason, void*)
         return;
     printf("AA_FOCUS phone asked for the native screen (reason %u): giving the projection back in 0.5 s\n",
            (unsigned)reason);
+    // Ask nbt_knob to press MENU in the HMI, so the car's main menu opens instead of Android Auto restarting.
+    int mfd = open("/fs/ram3/nbt-aa-menu", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (mfd >= 0)
+        close(mfd);
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     g_refocus_at = (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000 + 500;

@@ -728,6 +728,8 @@ int main(int argc, char** argv) {
     signal(SIGINT, onSignal);
     signal(SIGPIPE, SIG_IGN);
     // The user's mapping: only BACK of the hard keys goes to the phone (unless overridden in the environment).
+    // The user's mapping: only BACK of the hard keys goes to the phone (unless overridden in the environment). The car's
+    // HMI reacts to MEDIA, NAV, COM, MAP and OPTIONS itself (it leaves the page), so sending them to the phone is pointless.
     setenv("NBT_KEY_MENU", "0", 0);
     setenv("NBT_KEY_OPTIONS", "0", 0);
     setenv("NBT_KEY_BACK", "4", 0);
@@ -776,11 +778,33 @@ int main(int argc, char** argv) {
         g_mydev = most.deviceId();
     }
     bool sourceSubscribed = false;
+    long last_menu = -10;
     while (!g_stop) {
         usleep(50000);
         if (!trace) { hmiKeysIfNeeded(most); holdBackIfNeeded(); sourceIfNeeded(most, sourceSubscribed); tripIfNeeded(most); }
         clock_gettime(CLOCK_MONOTONIC, &t);
         long el = (long)(t.tv_sec - t0.tv_sec);
+        // The phone asked for the car (the Android Auto exit icon): press MENU in the HMI,
+        // as the iDrive controller would. The request is a flag file written by the session program.
+        if (access("/fs/ram3/nbt-aa-menu", F_OK) == 0) {
+            unlink("/fs/ram3/nbt-aa-menu");
+            if (most.state() == nbt::most::kUp && el - last_menu >= 2) {
+                last_menu = el;
+                for (int down = 1; down >= 0; --down) {
+                    uint8_t seq = (uint8_t)(nbt::car::ccsLastSeq() + 1);
+                    if (seq == 0xFF) seq = 0;
+                    nbt::car::ccsLastSeq() = seq;
+                    nbt::most::Msg m;
+                    m.dst = 0x2021; m.src = 0; m.fblock = 0xE5; m.inst = 0x01; m.fkt = 0xC20;
+                    m.opType = 0xC; m.txType = 0; m.varTag = 2; m.varVal = 0; m.hdrTag = 2;
+                    const uint8_t d[7] = { 0x01, 0x1D, seq, (uint8_t)down, 0x00, 0x00, 0x01 };
+                    m.data.assign(d, d + 7);
+                    most.send(m);
+                    usleep(60000);
+                }
+                printf("[Knob] phone asked for the car: MENU sent to the HMI\n");
+            }
+        }
         if (seconds && el >= seconds) break;
         if (el - last_report >= 30) {
             last_report = el;

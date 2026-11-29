@@ -40,6 +40,8 @@ private:
     CcsDecoder dec_;
     PttTracker ptt_;
     bool pttAssistant_;
+    bool assistantOn_;         // a 3 s hold started the Assistant (a guess; expires)
+    uint32_t assistantOnMs_;
     CcsEventCb cb_;
     void* user_;
     unsigned statusLogged_;    // CCS35up status messages seen, for the first few log lines

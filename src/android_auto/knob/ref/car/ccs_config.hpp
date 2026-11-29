@@ -11,7 +11,8 @@
 //   NBT_KEY_<SLOT>=n       Android keycode for a hard key, 0 = ignore
 //                          (SLOT = MENU OPTIONS BACK COM MEDIA NAV MAP;
 //                           defaults 3 HOME, 0, 4 BACK, 5 CALL, 65537 MEDIA, 65538 NAV, 65538 NAV)
-//   NBT_PTT_ASSISTANT=1    a long press of the steering-wheel voice button starts the Google Assistant
+//   NBT_PTT_ASSISTANT=0    default on: holding the steering-wheel voice button for 3 s starts the Google Assistant, the
+//                          next 3 s hold dismisses it; 0 turns this off
 
 #include "car/ccs_decoder.hpp"
 #include "nbt_env.hpp"
@@ -49,7 +50,7 @@ inline CcsConfig readCcsConfig() {
         if (e && *e) { c.slotSet[s] = true; c.slotKey[s] = (uint32_t)strtoul(e, NULL, 0); }
     }
     e = getenv("NBT_PTT_ASSISTANT");
-    c.pttAssistant = e && e[0] == '1';
+    c.pttAssistant = !(e && e[0] == '0');   // default on: a 3 s hold toggles the Assistant; NBT_PTT_ASSISTANT=0 disables
     return c;
 }
 

@@ -12,6 +12,8 @@ namespace {
 const uint8_t kFBlockController = 0xE5;
 const uint8_t kFBlockSteeringWheel = 0x15;
 const int kFktPttButton1 = 0x512;
+const uint32_t kAssistantHoldMs = 3000;      // the voice button must be held this long to toggle the Assistant
+const uint32_t kAssistantExpiryMs = 20000;   // after this the Assistant is assumed to have closed itself
 
 // Registered as device controllers, as test_controls does. Delivery itself is switched on by the client's subscriptions
 // (GPS arrived with no key), but E5 and 15 without their keys is untested on the car.
@@ -19,7 +21,7 @@ const uint16_t kDevCtrlKeys[] = { 0xE510, 0xE503, 0xE505, 0xE512, 0xE514, 0xE501
 
 } // namespace
 
-CcsInput::CcsInput() : pttAssistant_(false), cb_(NULL), user_(NULL), statusLogged_(0), ccsLogged_(0) {}
+CcsInput::CcsInput() : pttAssistant_(false), assistantOn_(false), assistantOnMs_(0), cb_(NULL), user_(NULL), statusLogged_(0), ccsLogged_(0) {}
 
 bool CcsInput::attach(most::Client& client, const CcsConfig& cfg, CcsEventCb cb, void* user) {
     cb_ = cb;
@@ -69,7 +71,13 @@ void CcsInput::onPtt(const most::View& m) {
     bool lng = r.kind == PttTracker::kReleasedLong;
     printf("[PTT] voice button released after %u ms (%s press%s)\n", (unsigned)r.heldMs, lng ? "long" : "short",
            lng ? (pttAssistant_ ? ": Google Assistant" : "; NBT_PTT_ASSISTANT=1 would start the Assistant") : ": iDrive voice");
-    if (lng && pttAssistant_ && cb_) {
+    // Only a hold of kAssistantHoldMs or more toggles the Assistant: the first hold starts it, the next one dismisses it
+    // (both send the AA SEARCH key). The state is a guess (the phone does not tell us), so it expires after 20 s.
+    if (lng && pttAssistant_ && cb_ && r.heldMs >= kAssistantHoldMs) {
+        if (assistantOn_ && m.rxMs - assistantOnMs_ > kAssistantExpiryMs) assistantOn_ = false;
+        assistantOn_ = !assistantOn_;
+        assistantOnMs_ = m.rxMs;
+        printf("[PTT] hold of %u ms: Assistant %s\n", (unsigned)r.heldMs, assistantOn_ ? "start" : "dismiss");
         CcsEvent ev;
         ev.kind = 1; ev.keycode = AAK_SEARCH; ev.delta = 0; ev.what = "PTT"; ev.cancel = 0;
         ev.down = 1; cb_(ev, user_);

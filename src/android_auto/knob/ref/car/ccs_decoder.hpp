@@ -42,6 +42,12 @@
 namespace nbt {
 namespace car {
 
+// Sequence byte of the last controller key message (E5 fkt C20), so nbt_knob can continue it when it injects a key.
+inline volatile uint8_t& ccsLastSeq() {
+    static volatile uint8_t s = 0;
+    return s;
+}
+
 struct CcsEvent {
     int kind;            // 1 = key (keycode, down), 2 = relative (keycode, delta)
     uint32_t keycode;
@@ -186,6 +192,7 @@ private:
             if (delta != 0) add(out, max, k, 2, AAK_ROTARY_CONTROLLER, 0, delta, "ROTARY");
         } else if (n >= 7) {
             if (d[2] == 0xFF) return 0;
+            ccsLastSeq() = d[2];
             uint8_t st = d[3], dir = d[4], clus = d[5], sens = d[6];
             if (st > 2) return 0;                                   // 3 = no change; anything else is invalid
             bool down = st != 0;
