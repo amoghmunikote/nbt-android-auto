@@ -115,6 +115,10 @@ Noncommercial License 1.0.0 in version 2026.11.24.2:
 - `src/idrive/aa_entry_plugin.cpp`, `src/idrive/NbtAndroidAuto.xml`, `src/idrive/make_aa_entry_resources.py`,
   `src/idrive/reboot/README.md`
 - `scripts/nbt-aa-boot.sh`, `scripts/build-qnx.sh`, `scripts/build_all.py`
+- Taken from valinet's fork after that agreement (2026-11-28; the agreement of 2026-11-25 names the files above, so
+  these still need his OK for GPL-3.0-only): `src/android_auto/aa_mic.cpp`, `src/android_auto/aa_mic.hpp`, and the
+  night mode, parking assistant, key-to-iDrive and "Hold BACK to show" parts of `src/android_auto/aa_video_capture.cpp`,
+  `src/android_auto/knob/nbt_knob.cpp` and `src/idrive/aa_entry_plugin.cpp`
 
 Copyright (C) 2026 JayJay3071 and Valentin Radu
 

@@ -21,6 +21,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <sys/stat.h>
@@ -37,6 +38,8 @@ template<class R,class A1,class A2,class A3,class A4> struct Delegate {
     R (*stub)(void*,A1);
 };
 typedef Delegate<bool,const Parcel&,void,void,void> ActionDelegate;
+// car data (CDS) change handler, as in valinet's fork (car-tested there): the property's new value as JSON text
+typedef Delegate<bool,const BasicString<unsigned short>&,void,void,void> CdsDelegate;
 class TextID {
 public:
     explicit TextID(unsigned id);   // _ZN3bmw6TextIDC1Ej -> ID(id, 0x28): {u32 id, u32 type}, trivially destructible
@@ -51,6 +54,10 @@ public:
     void triggerEvent(unsigned);
     void updateModel(unsigned,const TextID&);
     void addHandler(unsigned,unsigned,const ActionDelegate&);
+    // this car's libAppFramework.A.so (valinet 2026-11-17): start() = state 0/4 -> 1 + PluginAppHandler::start() (the
+    // queue of post()ed runnables is served from then on); the HMI calls it itself only when the page is first opened.
+    bool start();
+    void cdsAddPropertyChangedEventHandler(BasicString<char>&,unsigned,const CdsDelegate&);
 private:
     uint32_t opaque_[1024];
 };
@@ -172,6 +179,91 @@ unsigned readStatus(bool* running) {
     return kTxtConnectUsb;
 }
 class Entry;
+// --- car data (ported from valinet's fork, car-tested there on an F30; PolyForm NC / GPLv3 as in NOTICE.md) ----------
+// CDS properties are subscribed 3 s after create(); every change goes to the plugin log and to a RAM file.
+// Car (valinet 2026-11-17): '{"PDCStatus":1}' = parking assistant on screen, 2 = off; controls.headlights '{"headlights":N}'.
+void cdsText(const bmw::BasicString<unsigned short>& v,char* out,size_t size) {
+    const unsigned short* p=*reinterpret_cast<const unsigned short* const*>(&v);   // data_ = the UTF-16 text itself
+    size_t n=0;
+    while(p&&p[n]&&n<size-1){out[n]=p[n]<0x80?(char)p[n]:'?';++n;}
+    out[n]=0;
+}
+void cdsLog(const char* name,const char* file,const bmw::BasicString<unsigned short>& v) {
+    char text[160];cdsText(v,text,sizeof(text));
+    char line[200];snprintf(line,sizeof(line),"CDS %s = '%s'",name,text);
+    plog(line,0);
+    int fd=open(file,O_WRONLY|O_CREAT|O_TRUNC,0644);
+    if(fd>=0){size_t l=strlen(text);text[l]='\n';write(fd,text,l+1);close(fd);}
+}
+// Night mode: this NBT has no day/night car data, so the headlights stand in. The session (aa_video_capture, car_night)
+// reads /fs/ram3/nbt-aa-headlights: headlights on = night, and tells the phone (Android Auto's night mode: dark maps).
+bool onHeadlights(void*,const bmw::BasicString<unsigned short>& v){cdsLog("controls.headlights","/fs/ram3/nbt-aa-headlights",v);return true;}
+// Parking assistant over Android Auto (valinet, car 2026-11-19..28):
+// - on: the Checker could see the hold page still visible under it and take the focus back, so the picture covered the
+//   parking assistant. Now the picture is hidden at once and nothing is held while it is on (Entry::hold).
+// - "was Android Auto on screen": iDrive took the focus from our page ~0.9 s BEFORE PDCStatus became 1, so the hidden flag
+//   alone said no. Our page losing the focus with the picture shown less than 3 s before counts too.
+// - off with its button: iDrive stays on its inactive parking screen (on other pages it returns) and ignores focus
+//   events there; only a key of the controller gets it off. ShowPoll: MENU (/fs/ram3/nbt-aa-hmi-key 01, sent by
+//   nbt_knob as the controller would), the hold 900 ms later, once more 1.5 s later if needed.
+bool g_pdcFromAa=false;        // the parking assistant came up over the Android Auto picture
+volatile bool g_pdcBack=false; // the parking assistant went off over Android Auto (ShowPoll: MENU, then the hold)
+bool g_pdcActive=false;        // parking assistant on: never hold, picture hidden
+long long g_pdcOffMs=-100000;  // when it last went off over Android Auto
+long long g_aaLeftMs=-100000;  // our page last lost the focus with the picture shown
+const char* const kShowRequest="/fs/ram3/nbt-aa-show";   // any program: bring Android Auto / CarPlay to the front
+bool onPdc(void*,const bmw::BasicString<unsigned short>& v){
+    cdsLog("sensors.PDCStatus","/fs/ram3/nbt-aa-pdc",v);
+    char text[160];cdsText(v,text,sizeof(text));
+    const char* d=text;while(*d&&(*d<'0'||*d>'9'))++d;
+    const int st=*d?atoi(d):-1;
+    if(st==1){
+        if(!g_pdcActive){
+            g_pdcFromAa=access(kHidden,F_OK)!=0||now_ms()-g_aaLeftMs<3000||now_ms()-g_pdcOffMs<3000;
+            plog("parking assistant on, Android Auto was on screen",g_pdcFromAa?1:0);
+        }
+        g_pdcActive=true;
+        touch(kHidden);
+    }
+    else if(st==2){
+        g_pdcActive=false;
+        if(g_pdcFromAa){
+            g_pdcFromAa=false;
+            g_pdcOffMs=now_ms();
+            unlink(kLeave);
+            g_pdcBack=true;                                   // ShowPoll: MENU, then the hold
+            plog("parking assistant off: back to Android Auto",0);
+        }
+    }
+    return true;
+}
+class CdsSubscribe : public bmw::Runnable {
+public:
+    bmw::PluginApp* app;
+    CdsSubscribe():app(0) {}
+    void run() {
+        if(!app)return;
+        bmw::BasicString<char> p("sensors.PDCStatus"),d("controls.headlights");
+        bmw::CdsDelegate dp={app,&onPdc},dd={app,&onHeadlights};
+        app->cdsAddPropertyChangedEventHandler(p,0,dp);
+        app->cdsAddPropertyChangedEventHandler(d,0,dd);
+        plog("CDS handlers for sensors.PDCStatus and controls.headlights registered",0);
+    }
+};
+CdsSubscribe g_cds;
+// HMI thread, every 250 ms from 5 s after create() (so it also serves a show request before the page was ever opened):
+//   - show request: a program creates /fs/ram3/nbt-aa-show (nbt_knob: "Hold BACK to show"); while a session runs the hold
+//     focus event brings the picture to the front from wherever iDrive is (valinet's car 2026-11-17: yes, at once);
+//     not taken after 1.5 s: once more with the next pool event
+//   - after the parking assistant (g_pdcBack): MENU for iDrive, then the hold
+class ShowPoll : public bmw::Runnable {
+public:
+    bmw::PluginApp* app; Entry* e; bool active;
+    int pdcStep; long long pdcAtMs, retryAtMs;
+    ShowPoll():app(0),e(0),active(false),pdcStep(0),pdcAtMs(0),retryAtMs(0) {}
+    void run();
+};
+ShowPoll g_show;
 // --- hold states (car 2026-11-07, second design) ---------------------------------------------------------------------
 // Problem: every tilt LEFT acted as BACK and every tilt RIGHT opened the split screen; each was undone with a focus event
 // (triggerEvent 52). After a few dozen of them the HMI stopped honouring the event (picture gone until a reboot).
@@ -248,6 +340,7 @@ public:
         // review 2026-11-09: on every entry with Android Auto running the checker (+30 ms) and the status poll (+50 ms)
         // each sent the event, 50 ms apart and in the middle of iDrive's page transition; in the log of 2026-11-09 the
         // first ignored event was exactly such a pair. One event per second at most.
+        if(g_pdcActive){plog("hold skipped: parking assistant on");touch(kHidden);return;}
         const long long tm=now_ms();
         // too early: look again when the pause is over (a skipped hold used to leave the entry page up for 10 s)
         if(tm-lastHoldMs<400){plog("hold postponed (one was just sent)");check((unsigned)(420-(tm-lastHoldMs)));return;}
@@ -327,8 +420,11 @@ public:
         if(focused)e->focusMask|=1u<<s->idx; else e->focusMask&=~(1u<<s->idx);
         e->lastFocusMs=now_ms();
         plog(focused?"hold focus 1, level":"hold focus 0, level",(int)s->idx);
-        if(focused){unlink(kLeave);unlink(kHidden);e->ignoredHolds=0;e->startPolling(500);}
-        else e->check(150);            // decide after the HMI has finished its transition (see Checker)
+        if(focused){unlink(kLeave);if(!g_pdcActive)unlink(kHidden);e->ignoredHolds=0;e->startPolling(500);}
+        else{
+            if(access(kHidden,F_OK)!=0)g_aaLeftMs=now_ms();   // lost the focus with the picture on screen (see onPdc)
+            e->check(150);
+        }            // decide after the HMI has finished its transition (see Checker)
         return true;
     }
     static bool holdVisibility(void* self,const bmw::Parcel& p) {
@@ -365,6 +461,46 @@ void Quick::run() {
     e->evUses=kEvPoolUses;
     e->lastHoldMs=-100000;
     e->hold("hold (retry after an ignored event)");
+}
+void ShowPoll::run() {
+    if(!app||!e||e->stopping){active=false;return;}
+    bool running=false;
+    readStatus(&running);
+    const long long now=now_ms();
+    if(g_pdcBack){   // after the parking assistant (see g_pdcFromAa): MENU for iDrive (nbt_knob), then the hold
+        g_pdcBack=false;
+        if(running&&!e->holdFocused()){
+            int fd=open("/fs/ram3/nbt-aa-hmi-key",O_WRONLY|O_CREAT|O_TRUNC,0644);
+            if(fd>=0){write(fd,"01\n",3);close(fd);}
+            plog("parking assistant off: MENU for iDrive (nbt_knob)",0);
+            pdcStep=1;pdcAtMs=now+900;
+        }
+    }
+    if(pdcStep&&now>=pdcAtMs){
+        if(e->holdFocused()||!running||g_pdcActive){plog("parking assistant off: done, step",pdcStep);pdcStep=0;}
+        else{
+            e->hold(pdcStep==1?"after MENU -> hold":"after MENU -> hold again");
+            pdcStep=pdcStep==1?2:0;pdcAtMs=now+1500;
+        }
+    }
+    if(access(kShowRequest,F_OK)==0&&unlink(kShowRequest)==0){
+        unlink(kLeave);                    // an iDrive key from before this request (written also while hidden)
+        if(!running)plog("show request ignored: no session running",0);
+        else if(e->holdFocused()){
+            if(!g_pdcActive&&unlink(kHidden)==0)plog("show request: page still focused, picture shown again",0);
+            else plog("show request: already on screen",0);
+        }
+        else{e->hold("show request");retryAtMs=now+1500;}
+    }
+    if(retryAtMs&&now>=retryAtMs){
+        retryAtMs=0;
+        // not taken: the driver may have left with an iDrive key in between (no retry then), else the next pool event
+        if(access(kLeave,F_OK)!=0&&running&&!e->holdFocused()&&!g_pdcActive){
+            e->evUses=kEvPoolUses;e->lastHoldMs=-100000;
+            e->hold("show request not taken -> next focus event");
+        }
+    }
+    app->post(this,250);
 }
 void Verifier::run() {
     pending=false;
@@ -510,6 +646,10 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     app->addHandler(kSysGoState,kFocus,onSysGo);
     created=true;
     touch(kHidden);   // nothing is shown before the page is opened
+    unlink(kShowRequest);                         // a request left from before this HMI start
+    plog("app start at create",app->start()?1:0); // valinet: nothing post()ed runs before the page was first opened otherwise
+    g_show.app=app;g_show.e=&entry;g_show.active=true;g_show.pdcStep=0;g_show.retryAtMs=0;app->post(&g_show,5000);
+    g_cds.app=app;app->post(&g_cds,3000);
     {
         pthread_attr_t at; pthread_t th;
         pthread_attr_init(&at); pthread_attr_setdetachstate(&at,PTHREAD_CREATE_DETACHED);
@@ -522,7 +662,7 @@ void destroy(bmw::IPluginApp* p) {
     if(!created)return;
     entry.stopping=true;
     touch(kHidden);
-    entry.checker.e=0;entry.verifier.e=0;entry.quick.e=0;entry.back.app=0;g_sysApp=0;
+    entry.checker.e=0;entry.verifier.e=0;entry.quick.e=0;entry.back.app=0;g_sysApp=0;g_show.e=0;g_show.app=0;g_show.active=false;g_cds.app=0;
     delete reinterpret_cast<bmw::PluginApp*>(p);   // native handler drops the queued runnable (entry is static)
     entry.app=0;
     created=false;

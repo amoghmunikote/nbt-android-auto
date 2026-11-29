@@ -56,12 +56,156 @@ void forward(const char* line, size_t n) {
     pthread_mutex_unlock(&g_mx);
 }
 
+// --- ported from valinet's fork (car-tested there on an F30), 2026-11-28 -----------------------------------------------
+// Until now this program only listened. Two things need more, both only on request and never while idle:
+//  1. After the parking assistant went off over Android Auto, iDrive stays on its inactive parking screen, which ignores
+//     the HMI plugin's focus events; only a key of the controller gets it off. The plugin writes the sensor bit of the
+//     key (01 = MENU) to /fs/ram3/nbt-aa-hmi-key and sendHmiKey sends it to iDrive as the controller would (E5/01 C20,
+//     press + release). The addresses and the counter come from the controller's own traffic (onC20, onE5Periodic), as
+//     iDrive drops a message whose counter is ff, and the first one after its start ("alive" mark: one ff message goes
+//     first while the controller has been silent since boot).
+//  2. "Hold BACK to show": BACK held NBT_BACK_LONG_MS (default 700) while the picture is not on screen and a session runs
+//     creates /fs/ram3/nbt-aa-show; the plugin then brings the picture to the front. iDrive acts on BACK only on the
+//     release. Off with the file hold-back-off in the package.
+pthread_mutex_t g_keyMx = PTHREAD_MUTEX_INITIALIZER;
+long long nowMs() { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
+uint16_t g_ccsSrc = 0, g_ccsDst = 0;     // last controller key message: controller -> HMI
+uint16_t g_hmiSrc = 0, g_hmiDev = 0;     // from the controller's periodic E5/0F C06
+uint16_t g_selfDev = 0;
+bool g_counterKnown = false;
+uint8_t g_ccsCounter = 0;
+long long g_ownC20Until = 0;             // our own C20 comes back to onKnob: until then it is not the driver's
+bool g_backOutHeld = false, g_backOutShown = false;   // under g_keyMx
+long long g_backOutDownMs = 0;
+int g_backLongMs = 700;
+
+bool sessionRunning() {
+    char buf[160];
+    FILE* f = fopen("/fs/ram3/nbt-aa-state", "r");
+    if (!f) return false;
+    const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    return strstr(buf, "state=running") != 0;
+}
+
+void onC20(const nbt::most::View& m, void*) {
+    if (m.len < 7) return;
+    pthread_mutex_lock(&g_keyMx);
+    if (g_selfDev && m.dst == g_selfDev) {   // the answer to our Get: only its counter
+        if (m.data[2] != 0xFF) { g_ccsCounter = m.data[2]; g_counterKnown = true; }
+    } else if (m.data[2] != 0xFF && nowMs() >= g_ownC20Until) {
+        g_ccsSrc = m.src; g_ccsDst = m.dst; g_ccsCounter = m.data[2]; g_counterKnown = true;
+    }
+    pthread_mutex_unlock(&g_keyMx);
+}
+void onE5Periodic(const nbt::most::View& m, void*) {
+    pthread_mutex_lock(&g_keyMx);
+    g_hmiDev = m.dst; g_hmiSrc = m.src;
+    pthread_mutex_unlock(&g_keyMx);
+}
+uint8_t nextCounter(uint8_t c) { c = (uint8_t)(c + 1); return c == 0xFF ? 0 : c; }   // 0xFF = "ignore" (firmware)
+
+// hard key message as the controller sends it; sensor bit = slot of ccs_decoder.hpp (0x01 MENU, 0x02 BACK, ...)
+nbt::most::Msg hardKeyMsg(uint16_t src, uint16_t dst, uint8_t counter, bool down, uint8_t bit) {
+    nbt::most::Msg m;
+    m.txType = 0; m.varTag = 1; m.varVal = 0;      // as nbt_hwvideo sends (vehicle-tested)
+    m.dst = dst; m.src = src; m.fblock = 0xE5; m.inst = 0x01; m.fkt = 0xC20; m.opType = 0xC; m.hdrTag = 0xFFFFu;
+    const uint8_t d[7] = { 0x01, 0x1D, counter, (uint8_t)(down ? 1 : 0), 0x00, 0x00, bit };
+    m.data.assign(d, d + 7);
+    return m;
+}
+// counter ff, status 3 (no change): dropped by iDrive, which marks the controller alive
+nbt::most::Msg rebaseMsg(uint16_t src, uint16_t dst) {
+    nbt::most::Msg m = hardKeyMsg(src, dst, 0xFF, false, 0x00);
+    m.data[3] = 0x03;
+    return m;
+}
+// main thread: one hard key press + release to iDrive, as the controller sends it
+void sendHmiKey(nbt::most::Client& most, uint8_t bit, const char* what) {
+    pthread_mutex_lock(&g_keyMx);
+    uint16_t src = g_ccsSrc, dst = g_ccsDst;
+    const char* from = "last controller key";
+    if (!src || !dst) {
+        src = g_hmiSrc; dst = g_hmiDev; from = "periodic C06";
+        if (!src || !dst) { src = 0x3002; dst = 0x2021; from = "default"; }
+    }
+    const bool known = g_counterKnown;
+    const uint8_t c1 = nextCounter(g_ccsCounter), c2 = nextCounter(c1);
+    g_ccsCounter = c2;
+    g_ownC20Until = nowMs() + 1000;
+    pthread_mutex_unlock(&g_keyMx);
+    printf("[Knob] %s to iDrive for the HMI plugin (%04X->%04X from the %s, counters %02x %02x%s)\n", what, src, dst, from,
+           c1, c2, known ? "" : ", controller silent since boot: ff first");
+    if (!known) { most.send(rebaseMsg(src, dst)); usleep(100000); }
+    most.send(hardKeyMsg(src, dst, c1, true, bit));
+    usleep(100000);
+    most.send(hardKeyMsg(src, dst, c2, false, bit));
+}
+// main loop: ask the controller for its counter (at start, again after 5 s and 30 s while it has not answered), and send
+// the key the plugin asked for
+void hmiKeysIfNeeded(nbt::most::Client& most) {
+    static int counterAsks = 0;
+    static long long nextCounterAsk = 0;
+    if (most.state() == nbt::most::kUp && counterAsks < 3 && nowMs() >= nextCounterAsk) {
+        pthread_mutex_lock(&g_keyMx);
+        const bool known = g_counterKnown;
+        pthread_mutex_unlock(&g_keyMx);
+        if (known) counterAsks = 3;
+        else {
+            g_selfDev = (uint16_t)most.deviceId();
+            nbt::most::Msg q;
+            q.txType = 0; q.varTag = 1; q.varVal = 0;
+            q.dst = 0x3002; q.src = g_selfDev; q.fblock = 0xE5; q.inst = 0x01; q.fkt = 0xC20; q.opType = 0x1;
+            q.hdrTag = 0xFFFFu;
+            const bool ok = most.send(q);
+            printf("[Knob] Get E5/01 C20 to the controller 3002 (counter): %s\n", ok ? "sent" : "FAILED");
+            ++counterAsks;
+            nextCounterAsk = nowMs() + (counterAsks == 1 ? 5000 : 25000);
+        }
+    }
+    char kb[8] = "";
+    if (FILE* kf = fopen("/fs/ram3/nbt-aa-hmi-key", "r")) {
+        if (!fgets(kb, sizeof(kb), kf)) kb[0] = 0;
+        fclose(kf);
+        unlink("/fs/ram3/nbt-aa-hmi-key");
+        const unsigned bit = (unsigned)strtoul(kb, 0, 16) & 0x7F;
+        if (bit) sendHmiKey(most, (uint8_t)bit, bit == 0x02 ? "BACK" : bit == 0x01 ? "MENU" : "key");
+    }
+}
+// main loop: BACK held long enough with the picture not on screen -> show request (once per press)
+void holdBackIfNeeded() {
+    pthread_mutex_lock(&g_keyMx);
+    const bool fire = g_backOutHeld && !g_backOutShown && nowMs() - g_backOutDownMs >= g_backLongMs;
+    if (fire) g_backOutShown = true;
+    pthread_mutex_unlock(&g_keyMx);
+    if (!fire) return;
+    int fd = open("/fs/ram3/nbt-aa-show", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0) close(fd);
+    printf("[Knob] BACK held %d ms: show request\n", g_backLongMs);
+}
+
 void onKnob(const nbt::car::CcsEvent& ev, void*) {
     char line[48];
     int n;
+    const bool ownKey = nowMs() < g_ownC20Until;   // a key we sent to iDrive ourselves (sendHmiKey) comes back here
+    // "Hold BACK to show": BACK down with the picture not on screen while a session runs starts the timer
+    // (holdBackIfNeeded); the release of a BACK that has shown the picture is not forwarded to the phone
+    if (ev.keycode == nbt::AAK_BACK && ev.kind == 1) {
+        pthread_mutex_lock(&g_keyMx);
+        if (ev.down && !ev.cancel && !ownKey && access("/fs/ram3/nbt-aa-hidden", F_OK) == 0 && sessionRunning() &&
+            access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/hold-back-off", F_OK) != 0) {
+            g_backOutHeld = true; g_backOutShown = false; g_backOutDownMs = nowMs();
+        } else if (!ev.down) {
+            const bool shown = g_backOutShown;
+            g_backOutHeld = false; g_backOutShown = false;
+            if (shown) { pthread_mutex_unlock(&g_keyMx); return; }
+        }
+        pthread_mutex_unlock(&g_keyMx);
+    }
     // a hard key that stays with iDrive (MENU, OPTION, COM, MEDIA, NAV, MAP: keycode 0) while Android Auto is on
     // screen: tell the HMI page (aa_entry_plugin) that the driver wants iDrive, so it does not pull the page back
-    if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel && access("/fs/ram3/nbt-aa-hidden", F_OK) != 0) {
+    if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel && !ownKey && access("/fs/ram3/nbt-aa-hidden", F_OK) != 0) {
         int fd = open("/fs/ram3/nbt-aa-leave", O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0) close(fd);
         // and hide the picture at once: the plugin only reacts to a focus CHANGE of its hold state, which does not come
@@ -290,6 +434,10 @@ int main(int argc, char** argv) {
     static nbt::car::CcsInput ccs;
     if (!ccs.attach(most, nbt::car::readCcsConfig(), &onKnob, NULL)) return 3;
     loadWheelMap();
+    // the controller's own traffic: addresses and counter for the keys sent to iDrive (hmiKeysIfNeeded)
+    if (!most.addRoute(0xE5, 0x01, 0xC20, 0xC, &onC20, NULL)) printf("[Knob] no room for the controller key route\n");
+    if (!most.addRoute(0xE5, 0x0F, 0xC06, 0xC, &onE5Periodic, NULL)) printf("[Knob] no room for the HMI address route\n");
+    g_backLongMs = getenv("NBT_BACK_LONG_MS") ? atoi(getenv("NBT_BACK_LONG_MS")) : 700;
     if (!most.addRoute(0x15, nbt::most::kAny, nbt::most::kAny, nbt::most::kAny, &onWheel, NULL))
         printf("[Wheel] no room on the MOST client: steering wheel keys are not observed\n");
     if (trace && !most.setTap(&onTap, NULL)) return 3;
@@ -309,7 +457,8 @@ int main(int argc, char** argv) {
         g_mydev = most.deviceId();
     }
     while (!g_stop) {
-        usleep(200000);
+        usleep(50000);
+        if (!trace) { hmiKeysIfNeeded(most); holdBackIfNeeded(); }
         clock_gettime(CLOCK_MONOTONIC, &t);
         long el = (long)(t.tv_sec - t0.tv_sec);
         if (seconds && el >= seconds) break;

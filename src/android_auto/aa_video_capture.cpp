@@ -16,6 +16,7 @@
 #include "aa_video_capture.h"
 #include "aa_session.hpp"
 #include "h264_sps_timing.hpp"
+#include "aa_mic.hpp"
 #include <sys/socket.h>
 #include <sys/select.h>
 #include <sys/stat.h>
@@ -987,6 +988,31 @@ void stop_live(int)
 // are accepted: HOME 3, BACK 4, CALL 5, DPAD 19..23, SEARCH 84, ROTARY 65536, MEDIA 65537, NAVIGATION 65538.
 const char* const kInputFifo = "/fs/ram3/nbt-aa-native/input.fifo";
 
+// Car day/night for Android Auto's night mode (dark maps at night; ported from valinet's fork). This NBT has no day/night
+// car data property, so the headlights stand in: the HMI plugin writes CDS controls.headlights to this file as
+// '{"headlights":N}'; 0 = day, anything else = night. Returns 1 night, 0 day, -1 unknown (no file, or an error answer:
+// keep what the phone has).
+const char* const kHeadlightsFile = "/fs/ram3/nbt-aa-headlights";
+int car_night()
+{
+    char b[96];
+    const int fd = open(kHeadlightsFile, O_RDONLY);
+    if (fd < 0)
+        return -1;
+    const ssize_t n = read(fd, b, sizeof(b) - 1);
+    close(fd);
+    if (n <= 0)
+        return -1;
+    b[n] = 0;
+    const char* p = strstr(b, "\"headlights\":");
+    if (!p)
+        return -1;
+    p += 13;
+    if (*p < '0' || *p > '9')
+        return -1;
+    return atoi(p) != 0 ? 1 : 0;
+}
+
 // Media keys (2026-11-12, steering wheel / skip): PLAY_PAUSE 85, NEXT 87, PREVIOUS 88, PLAY 126, PAUSE 127. They are
 // added to the declared keys with NBT_SDR_MEDIA_KEYS=1 (sdr_builder).
 bool allowed_key(unsigned k)
@@ -1129,8 +1155,18 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
                 session.setAudioFrameCallback(audio_frame, 0);
             }
         }
+        // car microphone to the phone while it asks for it (Google Assistant, voice search), aa_mic.hpp (valinet's fork)
+        nbt::mic::start(session);
     }
     setenv("NBT_VID_RES", "1", 0); // 800x480 unless the service asks for 1280x720 (res720)
+    // Day/night before the session starts: the phone asks for the NIGHT_MODE sensor early and gets this value
+    // (ported from valinet's fork; postNightMode is in patches/0001-nbt-aad-aa_session-byebye.patch)
+    int night_posted = c.live ? car_night() : -1;
+    if (night_posted >= 0) {
+        session.postNightMode(night_posted != 0);
+        printf("AA_NIGHT car is in %s mode at session start\n", night_posted ? "night" : "day");
+    }
+    long long next_night_check = 0;
     printf("AA_VIDEO_CAPTURE_BEGIN max_seconds=%u max_bytes=8388608 max_frames=%u no_display=1 no_audio_playback=1\n",
            seconds, c.frame_limit);
     if (!session.start(pair[0])) {
@@ -1205,6 +1241,15 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         // The decoder needs a key frame (restarted decoder, or frames were dropped): the phone sends one when it gets the
         // screen back, so the video focus goes NATIVE and 0.3 s later PROJECTED again. Repeated every 1.5 s until the key
         // frame is through; after 25 s without success the session ends the old way.
+        if (!bye_until && c.live && now_ms() >= next_night_check) {
+            next_night_check = now_ms() + 1000;
+            const int n = car_night();
+            if (n >= 0 && n != night_posted) {
+                night_posted = n;
+                session.postNightMode(n != 0);
+                printf("AA_NIGHT car switched to %s mode: Android Auto %s\n", n ? "night" : "day", n ? "dark" : "light");
+            }
+        }
         if (!bye_until && c.live && now_ms() >= next_resync_check) {
             next_resync_check = now_ms() + 100;
             pthread_mutex_lock(&c.queue.m);
@@ -1284,6 +1329,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
     if (bye_until)
         printf("AA_BYEBYE %s\n", session.isActive() ? "session still open: closing it" : "session ended cleanly");
     shutdown(c.socket, SHUT_RDWR);
+    nbt::mic::stop();        // before the session: the capture sends to it
     session.stop();
     if (c.live) {
         unlink("/fs/ram3/nbt-aa-native/nav.state");

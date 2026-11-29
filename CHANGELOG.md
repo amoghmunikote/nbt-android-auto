@@ -2,6 +2,20 @@
 
 Versions are named after the build date of the installer payload.
 
+## Unreleased (ported from valinet's fork, compiled with the QNX 6.5 gcc only, NOT run in a car)
+
+- **Night mode (Android Auto):** the headlights stand in for day/night (`controls.headlights` from the car's data goes to
+  `/fs/ram3/nbt-aa-headlights`; the session tells the phone), so maps go dark at night.
+- **Parking assistant:** while it is on, the picture is hidden and not held; when it goes off over Android Auto /
+  CarPlay, `nbt_knob` sends MENU to iDrive as the controller would (it stays on its parking screen otherwise) and the
+  plugin brings the picture back. This is the first time `nbt_knob` sends anything to the car.
+- **Hold BACK to show:** BACK held 700 ms (`NBT_BACK_LONG_MS`) while the picture is not on screen brings the session to
+  the front (`/fs/ram3/nbt-aa-show`, which any program can create). Off with the file `hold-back-off`.
+- **Android Auto car microphone + assistant:** Google Assistant hears the car's microphone (`aa_mic`, A2I
+  `/output_multich_0`; `NBT_MIC=0` off). A long press of the steering-wheel voice button starts the Assistant (Android
+  Auto) or Siri (CarPlay); a short press stays with BMW's voice control (`NBT_PTT_ASSISTANT=0` off).
+- The plugin now starts itself when iDrive loads it (`PluginApp::start()`), as in valinet's fork.
+
 ## 2026.11.28 (pre-release)
 
 Only the installer changed; the programs for the head unit are the ones of 2026.11.26, unchanged. The two additions
