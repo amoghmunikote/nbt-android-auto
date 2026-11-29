@@ -48,6 +48,10 @@ Versions are named after the build date of the installer payload.
   microphone gain follows clipping (the set gain is the most), and while a call is open and call / prompt sound was just played the mic is turned
   down (`NBT_CALL_ECHO=0` off, `NBT_CALL_ECHO_ATT` percent, default 15): a suppressor, not a real echo canceller. Siri / calls while another source
   plays build `b8` (mutes it) from the speech / mic state (`nbt_knob`, file `nbt-aa-aux` from `native_service`).
+- **Settings menu in iDrive (not car-tested, new page in the plugin XML):** a button "Einstellungen" on the entry page opens a page with nine switches (60 fps,
+  show frame rate, volume popup, info box at start, hold BACK, USB sound, USB sound f6, COM = call, Bluetooth sound). Each is a button that flips its flag file in the
+  package directory (the files of FLAGS-AND-LOGS.md); the label shows "name: on / off". Built like the decoder button (inert page per switch,
+  focus event back), so it only uses plugin calls already used here. Most flags apply after "Android Auto neu starten".
 - **CarPlay direct audio:** the media rate is trimmed to the car's clock (queue level, at most 1.5 %, `NBT_CP_DRIFT=0` off); the log shows `rate trim`.
 - **Wheel roller in f6 mode:** with sound on `f6` (`usb-sound.f6`, CarPlay over USB) `nbt_knob` sends roller up / down as previous / next (88 / 87) and
   the roller push as play / pause (85) while the car is on that source (valinet's handling, reduced; `NBT_WHEEL=0` off, `NBT_WHEEL_UP/DOWN/PUSH`).

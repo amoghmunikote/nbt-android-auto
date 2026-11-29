@@ -81,6 +81,20 @@ const unsigned kRestartState=32;                     // "Android Auto neu starte
 // Car 2026-11-24: with the back events as 700..719 behind 500 pool events, 700 did nothing (the page stayed until
 // BACK) while 200 worked; whether iDrive limits the number of events or their ids is not known, so the back events
 // come first with ids below the pool and the file stays well under 500 events.
+// Settings menu (page 50, button on page 10): one button per switch; its model shows "name: on / off" (text ids kSetTextFirst + 2i + 1 when
+// the flag file is there, + 2i + 0 when not). The button leads to an inert page (130 + i) like the decoder button: its focus handler flips
+// the flag file in the package directory, refreshes the model and sends a focus event back to page 50 (events 100..119, each used 10
+// times: iDrive performs an event only about 10 times per start of the HMI). Only the plugin calls already proven in this file are used
+// (addHandler for states, updateModel with a TextID, triggerEvent). Most flags apply at the next start of the service.
+const unsigned kSettingsState=50, kSetInertFirst=130, kSetEvFirst=100, kSetEvCount=20, kSetModelFirst=930, kSetTextFirst=50, kSetCount=9;
+const char* const kSetFlag[kSetCount]={"decoder.60fps","decoder.showfps","decoder.novolume","panel-at-start","hold-back-off",
+                                       "usb-sound","usb-sound.f6","com-call","bt-audio"};
+const char* const kPkgDir="/var/opt/hmi/data/rw/NbtAndroidAutoRT/";
+bool setFlagOn(unsigned i) { char p[160]; snprintf(p,sizeof(p),"%s%s",kPkgDir,kSetFlag[i]); return access(p,F_OK)==0; }
+void setFlagToggle(unsigned i) {
+    char p[160]; snprintf(p,sizeof(p),"%s%s",kPkgDir,kSetFlag[i]);
+    if(access(p,F_OK)==0)unlink(p); else { int fd=open(p,O_WRONLY|O_CREAT|O_TRUNC,0644); if(fd>=0)close(fd); }
+}
 const unsigned kEvPoolFirst=200, kEvPoolCount=400, kEvPoolUses=10, kEvBackFirst=180, kEvBackCount=20;
 // text ids in NbtAndroidAuto_ALL_Texts.zip (make_aa_entry_resources.py)
 enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplug=6, kTxtUnsupported=7,
@@ -334,6 +348,13 @@ public:
     BackToEntry():app(0),uses(0) {}
     void run() { if(app){plog("back to page 10");app->triggerEvent(kEvBackFirst+uses++/kEvPoolUses%kEvBackCount);} }
 };
+// sends a focus event back to the settings page (page 50) after a switch page
+class BackToSettings : public bmw::Runnable {
+public:
+    bmw::PluginApp* app; unsigned uses;
+    BackToSettings():app(0),uses(0) {}
+    void run() { if(app){plog("back to settings");app->triggerEvent(kSetEvFirst+uses++/kEvPoolUses%kSetEvCount);} }
+};
 // 0.7 s after a hold event sent from the entry page: still on the entry page -> the event was ignored
 class Quick : public bmw::Runnable {
 public:
@@ -358,11 +379,14 @@ public:
     // a button pressed within 4 s after the entry page appeared is not carried out.
     bool accidental() { readStatus(&running); return running&&now_ms()-entrySinceMs<4000; }
     BackToEntry back;
+    BackToSettings backSet;
     HoldSlot slots[kHoldCount];
+    HoldSlot setSlots[kSetCount];
     Entry():app(0),stopping(false),polling(false),entryFocused(false),running(false),focusMask(0),visibleMask(0),
             shownText(0),shownMode(0),window(0),holds(0),ignoredHolds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),evIdx(kEvPoolCount-1),evUses(kEvPoolUses),entrySinceMs(0) {
         checker.e=this; verifier.e=this; quick.e=this;
         for(unsigned i=0;i<kHoldCount;++i){slots[i].e=this;slots[i].idx=i;}
+        for(unsigned i=0;i<kSetCount;++i){setSlots[i].e=this;setSlots[i].idx=i;}
     }
     bool holdFocused() const { return focusMask!=0; }
     bool holdVisible() const { return visibleMask!=0; }
@@ -433,6 +457,26 @@ public:
                 plog("decoder.hw now",decoderHw());e->shownMode=0;
             }
             e->app->post(&e->back,400);
+        }
+        return true;
+    }
+    void refreshSetting(unsigned i) { if(app){bmw::TextID tx(kSetTextFirst+2*i+(setFlagOn(i)?1:0));app->updateModel(kSetModelFirst+i,tx);} }
+    // the settings page got the focus: show every switch's current state
+    static bool settingsPageFocus(void* self,const bmw::Parcel& p) {
+        Entry* e=static_cast<Entry*>(self);
+        bool focused=false;p.readBool(focused);
+        if(focused&&!e->stopping)for(unsigned i=0;i<kSetCount;++i)e->refreshSetting(i);
+        return true;
+    }
+    // a switch page (130 + i): flip the flag, show it, back to the settings page
+    static bool settingFocus(void* self,const bmw::Parcel& p) {
+        HoldSlot* s=static_cast<HoldSlot*>(self); Entry* e=s->e;
+        bool focused=false;p.readBool(focused);
+        if(focused&&!e->stopping){
+            plog("setting switched",(int)s->idx);
+            setFlagToggle(s->idx);
+            e->refreshSetting(s->idx);
+            e->app->post(&e->backSet,400);
         }
         return true;
     }
@@ -667,6 +711,13 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     app->addHandler(kDecoderState,kFocus,onDecoder);
     bmw::ActionDelegate onRestart={&entry,&Entry::restartFocus};
     app->addHandler(kRestartState,kFocus,onRestart);
+    entry.backSet.app=app;
+    bmw::ActionDelegate onSettingsPage={&entry,&Entry::settingsPageFocus};
+    app->addHandler(kSettingsState,kFocus,onSettingsPage);
+    for(unsigned i=0;i<kSetCount;++i){
+        bmw::ActionDelegate onSetting={&entry.setSlots[i],&Entry::settingFocus};
+        app->addHandler(kSetInertFirst+i,kFocus,onSetting);
+    }
     for(unsigned i=0;i<kHoldCount;++i){
         bmw::ActionDelegate onHold={&entry.slots[i],&Entry::holdFocus};
         bmw::ActionDelegate onHoldVisible={&entry.slots[i],&Entry::holdVisibility};
@@ -696,7 +747,7 @@ void destroy(bmw::IPluginApp* p) {
     if(!created)return;
     entry.stopping=true;
     touch(kHidden);
-    entry.checker.e=0;entry.verifier.e=0;entry.quick.e=0;entry.back.app=0;g_sysApp=0;g_show.e=0;g_show.app=0;g_show.active=false;g_cds.app=0;
+    entry.checker.e=0;entry.verifier.e=0;entry.quick.e=0;entry.back.app=0;entry.backSet.app=0;g_sysApp=0;g_show.e=0;g_show.app=0;g_show.active=false;g_cds.app=0;
     delete reinterpret_cast<bmw::PluginApp*>(p);   // native handler drops the queued runnable (entry is static)
     entry.app=0;
     created=false;
