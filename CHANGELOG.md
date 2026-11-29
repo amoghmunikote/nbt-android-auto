@@ -14,6 +14,11 @@ Versions are named after the build date of the installer payload.
 - **Android Auto car microphone + assistant:** Google Assistant hears the car's microphone (`aa_mic`, A2I
   `/output_multich_0`; `NBT_MIC=0` off). A long press of the steering-wheel voice button starts the Assistant (Android
   Auto) or Siri (CarPlay); a short press stays with BMW's voice control (`NBT_PTT_ASSISTANT=0` off).
+- **Car audio source log (first step of prompts over the radio and call pause):** `nbt_knob` registers once at the
+  source master 100E and logs its connection table and main-source changes (`[Source] 01 -> F6`, `[Source] call
+  connection up: 090`) in `knob.log`; the main source also goes to `/fs/ram3/nbt-aa-source`. Nothing is switched.
+  To do in the car: select the Apple entry under Multimedia and note its id from `knob.log`; make a call and note
+  what the table shows. `NBT_SOURCE_LOG=0` turns it off.
 - The plugin now starts itself when iDrive loads it (`PluginApp::start()`), as in valinet's fork.
 
 ## 2026.11.28 (pre-release)

@@ -173,6 +173,75 @@ void hmiKeysIfNeeded(nbt::most::Client& most) {
         if (bit) sendHmiKey(most, (uint8_t)bit, bit == 0x02 ? "BACK" : bit == 0x01 ? "MENU" : "key");
     }
 }
+// --- the car's audio source, read only (ported from valinet's fork; step 1 of prompts over the radio / call pause) -------
+// Registers once at the source master 100E (ConnectionMaster, FBlock 03) for its connection table (fkt C03: {00 00}, then
+// {id hi, id lo, state} per connection) and only LOGS it: every change of the table, and every change of the main source
+// ("[Source] 01 -> F6 (table: ...)"). Nothing is switched. Purpose: find out in a car which id the Apple entry that
+// nbt_aa_ipod adds under Multimedia has (select it in iDrive, read "[Source]" in knob.log), and how a call shows up
+// (connection 090 / 093: "[Source] call connection ..."). The current main source also goes to /fs/ram3/nbt-aa-source
+// ("00f6", or "none" for an empty table), as valinet's session and cp_audio expect. NBT_SOURCE_LOG=0 turns all of it off.
+bool g_sourceLog = true;
+int g_lastSource = -1;          // -1 unknown until the first table, -2 no main source (empty table)
+const uint16_t kMainSources[] = {
+    0x001, 0x068, 0x062, 0x018, 0x020, 0x024, 0x027, 0x028, 0x086, 0x01b, 0x050, 0x053, 0x04d, 0x080, 0x07d,
+    0x077, 0x09a, 0x09d, 0x0a0, 0x0b4, 0x0bb, 0x0be, 0x123, 0x0c1, 0x122, 0x1b0, 0x1b3, 0x088, 0x0c7, 0x150,
+    0x153, 0x156, 0x159, 0x0ea, 0x0fc, 0x0ed, 0x0fd, 0x0f0, 0x0fe, 0x0f3, 0x0f6, 0x0f9, 0x1d0, 0x1d3, 0x1d6,
+    0x0df, 0x100, 0x109, 0x110, 0x119, 0x124, 0x127, 0x12a, 0x12d, 0x200, 0x209, 0x20f, 0x212, 0x10c, 0x11c,
+    0x20c, 0x2a0, 0x2a3, 0x166, 0x169, 0x16c, 0x16f, 0x071, 0x220, 0x221
+};   // main sources (valinet's car 2026-11-17/18); a connection not in the list is an interrupting one (call, prompt, ...)
+bool isMainSource(unsigned id) {
+    for (size_t i = 0; i < sizeof(kMainSources) / sizeof(kMainSources[0]); ++i)
+        if (kMainSources[i] == id) return true;
+    return false;
+}
+bool sourceNotification(nbt::most::Client& most, bool set) {
+    const uint16_t me = (uint16_t)most.deviceId();
+    nbt::most::Msg m;
+    m.txType = 0; m.varTag = 1; m.varVal = 0;
+    m.dst = 0x100E; m.src = me; m.fblock = 0x03; m.inst = 0x00; m.fkt = 0x001; m.opType = 0x0; m.hdrTag = 0xFFFFu;
+    const uint8_t d[5] = { (uint8_t)(set ? 0x01 : 0x02), (uint8_t)(me >> 8), (uint8_t)me, 0x0C, 0x03 };
+    m.data.assign(d, d + 5);
+    const bool ok = most.send(m);
+    printf("[Source] notification %s for %04X at 100E: %s\n", set ? "set" : "cleared", me, ok ? "sent" : "FAILED");
+    return ok;
+}
+void onSource(const nbt::most::View& m, void*) {
+    if (m.fkt != 0xC03 || m.len < 2) return;
+    int s = -2, call = -1;
+    for (size_t i = 2; i + 2 < (size_t)m.len && i < 2 + 3 * 8; i += 3) {
+        const unsigned id = (unsigned)m.data[i] << 8 | m.data[i + 1];
+        if (s == -2 && isMainSource(id)) s = (int)id;
+        if (call < 0 && (id == 0x090 || id == 0x093)) call = (int)id;
+    }
+    static uint8_t lastTable[24];
+    static size_t lastLen = 0;
+    static int lastCall = -1;
+    const size_t n = m.len - 2 < sizeof(lastTable) ? m.len - 2 : sizeof(lastTable);
+    if (n != lastLen || memcmp(lastTable, m.data + 2, n)) {       // every change: calls and announcements show up here
+        memcpy(lastTable, m.data + 2, n);
+        lastLen = n;
+        printf("[Source] table:");
+        for (size_t i = 0; i < n; ++i) printf(" %02x", lastTable[i]);
+        printf("\n");
+    }
+    if ((call >= 0) != (lastCall >= 0)) {
+        printf("[Source] call connection %s%03X\n", call >= 0 ? "up: " : "gone: ", (unsigned)(call >= 0 ? call : lastCall));
+        lastCall = call;
+    }
+    if (s == g_lastSource) return;
+    printf("[Source] %02X -> %02X\n", g_lastSource < 0 ? 0xFF : g_lastSource, s < 0 ? 0xFF : s);
+    g_lastSource = s;
+    if (FILE* f = fopen("/fs/ram3/nbt-aa-source", "w")) {
+        if (s >= 0) fprintf(f, "%04x\n", s); else fputs("none\n", f);
+        fclose(f);
+    }
+}
+// main loop: (re-)register whenever the link comes up
+void sourceIfNeeded(nbt::most::Client& most, bool& subscribed) {
+    if (!g_sourceLog) return;
+    if (most.state() != nbt::most::kUp) subscribed = false;
+    else if (!subscribed) subscribed = sourceNotification(most, true);   // answered at once with the current table
+}
 // main loop: BACK held long enough with the picture not on screen -> show request (once per press)
 void holdBackIfNeeded() {
     pthread_mutex_lock(&g_keyMx);
@@ -437,6 +506,8 @@ int main(int argc, char** argv) {
     // the controller's own traffic: addresses and counter for the keys sent to iDrive (hmiKeysIfNeeded)
     if (!most.addRoute(0xE5, 0x01, 0xC20, 0xC, &onC20, NULL)) printf("[Knob] no room for the controller key route\n");
     if (!most.addRoute(0xE5, 0x0F, 0xC06, 0xC, &onE5Periodic, NULL)) printf("[Knob] no room for the HMI address route\n");
+    g_sourceLog = !(getenv("NBT_SOURCE_LOG") && getenv("NBT_SOURCE_LOG")[0] == '0');
+    if (g_sourceLog && !most.addRoute(0x03, 0x00, 0xC03, 0xC, &onSource, NULL)) printf("[Knob] no room for the audio source route\n");
     g_backLongMs = getenv("NBT_BACK_LONG_MS") ? atoi(getenv("NBT_BACK_LONG_MS")) : 700;
     if (!most.addRoute(0x15, nbt::most::kAny, nbt::most::kAny, nbt::most::kAny, &onWheel, NULL))
         printf("[Wheel] no room on the MOST client: steering wheel keys are not observed\n");
@@ -456,9 +527,10 @@ int main(int argc, char** argv) {
         for (int w = 0; w < 50 && most.state() != nbt::most::kUp; ++w) usleep(100000);
         g_mydev = most.deviceId();
     }
+    bool sourceSubscribed = false;
     while (!g_stop) {
         usleep(50000);
-        if (!trace) { hmiKeysIfNeeded(most); holdBackIfNeeded(); }
+        if (!trace) { hmiKeysIfNeeded(most); holdBackIfNeeded(); sourceIfNeeded(most, sourceSubscribed); }
         clock_gettime(CLOCK_MONOTONIC, &t);
         long el = (long)(t.tv_sec - t0.tv_sec);
         if (seconds && el >= seconds) break;
@@ -470,6 +542,7 @@ int main(int argc, char** argv) {
             pthread_mutex_unlock(&g_mx);
         }
     }
+    if (sourceSubscribed) { sourceNotification(most, false); usleep(200000); }
     printf("nbt_knob: end forwarded=%u dropped=%u\n", g_sent, g_dropped);
     fflush(stdout);
     _exit(0);   // the DSI library threads are not joined; leave without running their destructors
