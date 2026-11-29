@@ -73,7 +73,8 @@ if test -e /fs/ram3/nbt-aa-hidden -o -e /fs/ram3/nbt-aa-request; then touch $R/g
 # Decoder picture path (2026-11-24): nbt_decoder (valinet's decoder, GPLv3) shows the phone's 1280x720 picture sharp on the
 # whole 1280x480 display at 30 pictures/s, instead of the stock player's 800 pixels stretched. Used when it is installed.
 #   touch $P/decoder.off   the old picture path again (from the next start of the head unit)
-#   touch $P/decoder.hw    the car's own H.264 decoder instead of FFmpeg on the CPU (valinet's test path)
+#   hardware decoding (the car's own H.264 decoder) is always on; nbt_decoder falls back to the CPU by itself when the
+#   car refuses it (decoder.hwfail). $P/decoder.hw is no longer needed and the iDrive Decoder button has no effect.
 #   $P/decoder.args        one line of extra arguments for nbt_decoder
 # The picture modes (16:9 / widescreen) do not apply to it: always the whole display.
 # A running nbt_decoder outlives service restarts (its car stream works once per boot, see native_service): its
@@ -83,7 +84,7 @@ test -e $R/decoder.pid || rm -f $R/nbt_decoder
 if test -f $P/nbt_decoder -a ! -e $P/decoder.off; then
   test -e $R/decoder.pid || { cp $P/nbt_decoder $R/nbt_decoder && chmod 700 $R/nbt_decoder; }
   test -x $R/nbt_decoder && touch $R/decoder.mode
-  test -e $P/decoder.hw && touch $R/decoder.hw
+  touch $R/decoder.hw
   test -f $P/decoder.args && cp $P/decoder.args $R/decoder.args
   echo "picture: nbt_decoder (1280x720 sharp`test -e $R/decoder.hw && echo ', hardware decoding'`)"
 fi
