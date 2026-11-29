@@ -4,7 +4,7 @@
      front of the HMI; libNbtAndroidAuto.so moves iDrive from state 10 to the inert state 13 and toggles
      /fs/ram3/nbt-aa-hidden / nbt-aa-request (see aa_entry_plugin.cpp). -->
 <pluginApps>
-  <pluginApp applicationType="Multimedia" applicationWeight="200" text="Android Auto / CarPlay">
+  <pluginApp applicationType="Multimedia" applicationWeight="200" text="Android Auto">
     <entryButton id="1" action="2" model="3"/>
     <actions>
       <hmiAction id="2" target="10" targetModel="5"/>

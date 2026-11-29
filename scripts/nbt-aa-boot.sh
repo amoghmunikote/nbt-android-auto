@@ -87,13 +87,6 @@ if test -f $P/nbt_decoder -a ! -e $P/decoder.off; then
   test -f $P/decoder.args && cp $P/decoder.args $R/decoder.args
   echo "picture: nbt_decoder (1280x720 sharp`test -e $R/decoder.hw && echo ', hardware decoding'`)"
 fi
-# CarPlay (valinet's nbt_carplay): with it installed, an iPhone gets CarPlay through the same decoder and window.
-# touch $P/carplay.off = Apple devices are left alone as before; $P/carplay.args = one line of extra arguments.
-rm -f $R/nbt_carplay $R/carplay.args
-if test -f $P/nbt_carplay -a ! -e $P/carplay.off -a -e $R/decoder.mode; then
-  cp $P/nbt_carplay $R/nbt_carplay && chmod 700 $R/nbt_carplay && echo 'CarPlay: nbt_carplay'
-  test -f $P/carplay.args && cp $P/carplay.args $R/carplay.args
-fi
 DPI=140
 if test -f $P/vid.dpi; then DPI=`sed 1q $P/vid.dpi`; fi
 # picture mode (car-tested 2026-11-08), one flag file in $P, none = classic 800x300 stretched to the whole display:
@@ -194,7 +187,6 @@ fi
       if test -n "$q"; then echo "`date +%T` $q" >> $L/nme-queue.txt; fi
       tail -300 $R/knob.log > $L/knob-tail.log 2>/dev/null
       # decoder picture path: what nbt_decoder logged last (statistics every 5 s) and what the service did with it
-      for f in `ls $R/carplay-*.log 2>/dev/null`; do tail -400 $f > $L/${f##*/}; done
       if test -e $R/nbt_decoder.log; then
         tail -200 $R/nbt_decoder.log > $L/nbt_decoder-tail.log
         cp $R/decoder.notes $L/ 2>/dev/null

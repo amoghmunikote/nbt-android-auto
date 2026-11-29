@@ -19,7 +19,7 @@ for name in ('NbtAndroidAuto.xml', 'NbtAndroidAuto.manifest'):
     (output / name).write_bytes(data)
 # keep every line short: the page shows about 25 characters per line (car 2026-11-08)
 GERMAN = {
-    1: 'Android Auto / CarPlay',
+    1: 'Android Auto',
     2: 'Telefon per USB verbinden',
     3: 'Kein Telefon verbunden',
     4: 'Verbindung startet ...',
@@ -66,7 +66,7 @@ GERMAN = {
     67: 'Bluetooth-Ton: Ein',
 }
 ENGLISH = {
-    1: 'Android Auto / CarPlay',
+    1: 'Android Auto',
     2: 'Connect phone via USB',
     3: 'No phone connected',
     4: 'Connecting ...',

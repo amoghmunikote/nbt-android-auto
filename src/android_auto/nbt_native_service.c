@@ -65,7 +65,7 @@ static long long ms(void)
 
 /* Android Auto sound over USB without Bluetooth ("usb-sound", from PR #6 of the upstream repo by manakievska-source,
  * car-tested there on an F07 and on an X5 F15). OFF by default: the package file usb-sound switches it on, for Android
- * Auto sessions only (CarPlay keeps the iPod path). The phone's media, guidance and system sound then go through the
+ * Auto sessions only. The phone's media, guidance and system sound then go through the
  * NBT-AAD browser-audio mixer (aa_audio.cpp, audio_a2i/asound_device.cpp) into the A2I endpoint input_stereo_3, and
  * audioconn (nbt_audioconn) asks the car's ConnectionMaster for connection 0xb8 (the browser: interrupting, it mutes the
  * radio while it is built). No title, cover or skip keys in iDrive in this mode, the iPod entry is not offered for it
@@ -81,7 +81,7 @@ static unsigned long audio_conn; /* connection built for the current session, 0 
 static char saved_drop[32], saved_fifo[96];
 static int saved_env;
 
-static void set_audio_mode(int carplay)
+static void set_audio_mode(void)
 {
     const char* why = 0;
     int use_f6;
@@ -92,10 +92,9 @@ static void set_audio_mode(int carplay)
         snprintf(saved_fifo, sizeof(saved_fifo), "%s", f ? f : "");
         saved_env = 1;
     }
-    /* CarPlay is direct only with usb-sound.f6 (nbt_carplay then plays into input_stereo_1 itself, no FIFO); Android Auto
-     * with usb-sound (b8) or usb-sound.f6. */
-    if (carplay ? access("usb-sound.f6", F_OK) : access("usb-sound", F_OK))
-        why = carplay ? "CarPlay session" : "no usb-sound file";
+    /* Android Auto with usb-sound (b8) or usb-sound.f6 */
+    if (access("usb-sound", F_OK) && access("usb-sound.f6", F_OK))
+        why = "no usb-sound file";
     else if (!access("bt-audio", F_OK))
         why = "bt-audio switch";
     else if (!access("audio-route.failed", F_OK))
@@ -105,7 +104,7 @@ static void set_audio_mode(int carplay)
     else if (access("/opt/sys/lib/liba2i_client.so", F_OK))
         why = "no /opt/sys/lib/liba2i_client.so on this NBT";
     if (why) {
-        if (strcmp(why, "no usb-sound file") && strcmp(why, "CarPlay session"))
+        if (strcmp(why, "no usb-sound file"))
             printf("audio: normal path (%s)\n", why);
         setenv("NBT_AUDIO_MODE", "bt", 1);
         if (saved_drop[0]) setenv("NBT_SDR_DROP", saved_drop, 1); else unsetenv("NBT_SDR_DROP");
@@ -117,17 +116,7 @@ static void set_audio_mode(int carplay)
         return;
     }
     use_f6 = !access("usb-sound.f6", F_OK);
-    printf("audio: %s over USB, connection %s (usb-sound)\n", carplay ? "CarPlay" : "Android Auto", use_f6 ? "0xf6" : "0xb8");
-    if (carplay) { /* nbt_carplay's own A2I output: media on input_stereo_1 (f6), prompts on input_stereo_3 over b8 while another source plays */
-        setenv("NBT_AA_MEDIA_OUT", "input_stereo_1", 1);
-        setenv("NBT_AA_PROMPT_OUT", "input_stereo_3", 1);
-        setenv("NBT_AUX_SOURCE", "f6", 1);
-        unsetenv("NBT_AA_AUDIO_FIFO");
-        close(open(RUNTIME_DIR "/aa-usb-sound", O_WRONLY | O_CREAT, 0644));
-        audio_conn = 0xf6;
-        { FILE* rf = fopen("/fs/ram3/nbt-aa-roller", "w"); if (rf) { fputs("f6\n", rf); fclose(rf); } }
-        return;
-    }
+    printf("audio: Android Auto over USB, connection %s (usb-sound)\n", use_f6 ? "0xf6" : "0xb8");
     setenv("NBT_AUDIO_MODE", "browser", 1);
     setenv("NBT_SDR_DROP", "2,4", 1); /* keep the media sink (ch 9) */
     setenv("NBT_BROWSER_CONN", use_f6 ? "0xf6" : "0xb8", 1);
@@ -253,7 +242,7 @@ static Child spawn(char* const args[], const char* input, const char* log)
 /* The private status.txt plus a world-readable copy /fs/ram3/nbt-aa-state ("state=..", "phone=0|1") for the HMI plugin
  * (aa_entry_plugin). Rewritten at least every 2 s while the service runs, so a stale file means "service down".
  * States: waiting_for_phone, several_devices, waiting_for_hmi, connecting, unsupported_device, replug_required,
- *         restart_required, starting_decoder, running, draining, stopped. */
+ *         starting_decoder, running, draining, stopped. */
 static int g_phone_present;
 static long long g_last_report;
 static char g_last_state[32];
@@ -292,11 +281,6 @@ static void keep_reported(unsigned session)
  * is a candidate. Accessory mode is 18d1:2d00, or 18d1:2d01 with USB debugging on. Exactly one candidate is required. */
 #define USB_VENDOR_PEIKER 0x2239
 #define USB_VENDOR_APPLE 0x05ac
-#define PHONE_CARPLAY 3 /* an iPhone while CarPlay mode is on: nbt_carplay takes it */
-
-/* CarPlay mode (from valinet's fork): with nbt_carplay in the runtime directory, decoder mode and no carplay.off,
- * an Apple device is a candidate too; otherwise Apple devices are left alone as before */
-static int g_carplay;
 #define USB_VENDOR_GOOGLE 0x18d1
 #define AOA_PRODUCT_ACCESSORY 0x2d00
 #define AOA_PRODUCT_ACCESSORY_ADB 0x2d01
@@ -392,15 +376,12 @@ static int find_phone(int* bus, int* device)
         UsbDev* u = &dev[i];
         int type = PHONE_NONE;
         unsigned c = cls[i];
-        if (!u->v || !u->p || u->v == USB_VENDOR_PEIKER || (u->v == USB_VENDOR_APPLE && !g_carplay))
+        if (!u->v || !u->p || u->v == USB_VENDOR_PEIKER || u->v == USB_VENDOR_APPLE)
             continue;
         /* audio, communication, HID, mass storage, hub, video */
         if (c == 0x01 || c == 0x02 || c == 0x03 || c == 0x08 || c == 0x09 || c == 0x0e)
             continue;
-        if (u->v == USB_VENDOR_APPLE) {
-            if (!ignored(u))
-                type = PHONE_CARPLAY;
-        } else if (u->v == USB_VENDOR_GOOGLE && (u->p == AOA_PRODUCT_ACCESSORY || u->p == AOA_PRODUCT_ACCESSORY_ADB))
+        if (u->v == USB_VENDOR_GOOGLE && (u->p == AOA_PRODUCT_ACCESSORY || u->p == AOA_PRODUCT_ACCESSORY_ADB))
             type = PHONE_ACCESSORY;
         else if (!ignored(u))
             type = PHONE_NORMAL;
@@ -411,7 +392,7 @@ static int find_phone(int* bus, int* device)
         *bus = u->bus;
         *device = u->addr;
         result = type;
-        if (type == PHONE_NORMAL || type == PHONE_CARPLAY) {
+        if (type == PHONE_NORMAL) {
             found_v = u->v;
             found_p = u->p;
         } else
@@ -573,39 +554,6 @@ static void note(const char* text)
     }
 }
 
-/* One kind of phone per start of the head unit (car 2026-11-24): an iPhone after an Android phone in the same
- * nbt_decoder ended the car's hardware decoder on its first pictures (1280x720 Baseline, then 1280x480 High), and the
- * decoder started in its place took the whole head unit down. decoder.picture is written by nbt_decoder with its
- * stream for the phone's picture; decoder.kind then names the kind of phone whose session it was. Both are in the
- * runtime directory (RAM), so they are gone after a restart of the head unit.
- * ponytail: the other kind is refused until then (page: "restart the NBT first"); a decoder that can change the stream
- * format inside one start would make this unnecessary. */
-static void kind_note(const char* kind)
-{
-    FILE* f;
-    if (access("decoder.picture", F_OK) != 0 || access("decoder.kind", F_OK) == 0)
-        return;
-    f = fopen("decoder.kind", "w");
-    if (f) {
-        fprintf(f, "%s\n", kind);
-        fclose(f);
-    }
-}
-
-/* 1 = another kind of phone had the decoder's picture stream in this start of the head unit */
-static int kind_blocked(const char* kind)
-{
-    char had[16] = "";
-    FILE* f = fopen("decoder.kind", "r");
-    if (!f)
-        return 0;
-    if (!fgets(had, sizeof(had), f))
-        had[0] = 0;
-    fclose(f);
-    had[strcspn(had, "\r\n")] = 0;
-    return had[0] && strcmp(had, kind) != 0;
-}
-
 /* the command line as one string, without the argument skip */
 static void argv_text(char* const* argv, const char* skip, char* out, size_t size)
 {
@@ -730,8 +678,6 @@ int main(int argc, char** argv)
     Child knob = {0, 0};    /* nbt_knob: iDrive controller -> input.fifo */
     Child hwv = {0, 0};     /* nbt_hwvideo: shows the video window in front of iDrive */
     Child sound = {0, 0};   /* nbt_a2i_play: Android Auto media sound -> media input of the amplifier router */
-    Child carplay = {0, 0}; /* CarPlay mode: nbt_carplay, one per iPhone session */
-    int carplay_failures = 0;
     Child ndec = {0, 0};    /* decoder mode: nbt_decoder, started once and kept across sessions and service runs */
     (void)argv;
     int guard = -1, lock = -1, bus, device, type, attempts = 0;
@@ -968,7 +914,6 @@ int main(int argc, char** argv)
         }
     }
     keep_decoder(&ndec, ndargv, dmode);
-    g_carplay = dmode && access("nbt_carplay", X_OK) == 0 && access("carplay.off", F_OK) != 0;
 
     /* ---- processes that run for the whole service life ---- */
     if (live) {
@@ -1073,88 +1018,6 @@ int main(int argc, char** argv)
             sleep(1);
             continue;
         }
-        /* An iPhone (CarPlay mode, from valinet's fork): nbt_carplay does everything itself (USB configuration, pairing,
-         * iAP2, AirPlay) and writes the picture into annexb.fifo for nbt_decoder, as oneplus_native does; it ends when
-         * the iPhone is unplugged or the session fails. Three short runs in a row: the iPhone is left alone until it is
-         * unplugged. carplay.args: one line of extra arguments (e.g. --no-audio). */
-        if (type == PHONE_CARPLAY) {
-            static char cpargs[120];
-            /* 30 pictures/s asked of the iPhone (car 2026-11-24): at its 60 the car's decoder fell behind */
-            char* cpargv[14] = {"./nbt_carplay", "--fps", "30", 0};
-            char cpname[40];
-            long long began;
-            FILE* f;
-            if (kind_blocked("carplay")) {
-                report("restart_required", session);
-                sleep(2);
-                continue;
-            }
-            f = fopen("carplay.args", "r");
-            if (f) {
-                if (fgets(cpargs, sizeof(cpargs), f)) {
-                    cpargs[strcspn(cpargs, "\r\n")] = 0;
-                    split(cpargs, cpargv + 3, 11);
-                }
-                fclose(f);
-            }
-            /* Prompts over the radio (CarPlay): only when the package has the file apple-source with the car's source id of
-             * the Apple entry under Multimedia (from the [Source] lines of knob.log). Without it, prompts stay in the
-             * sound stream and are heard only while that entry plays, as before. */
-            unsetenv("NBT_AA_PROMPT_OUT");
-            unsetenv("NBT_AUX_SOURCE");
-            if ((f = fopen("apple-source", "r")) != 0) {
-                char id[16];
-                if (fgets(id, sizeof(id), f) && strtoul(id, 0, 16) > 0) {
-                    setenv("NBT_AUX_SOURCE", id, 1);
-                    setenv("NBT_AA_PROMPT_OUT", "input_stereo_3", 1);
-                }
-                fclose(f);
-            }
-            ++session;
-            report("starting_decoder", session);
-            if (!decoder_ready(&ndec, ndargv)) {
-                report("connecting", session);
-                sleep(2);
-                continue;
-            }
-            set_audio_mode(1); /* CarPlay: the iPod sound path, unless the package file usb-sound.f6 asks for connection f6 */
-            { /* the car source our sound plays on, for nbt_knob's Siri / call mute (only when prompts go over b8) */
-                FILE* af = getenv("NBT_AA_PROMPT_OUT") && getenv("NBT_AUX_SOURCE") ? fopen("/fs/ram3/nbt-aa-aux", "w") : 0;
-                if (af) {
-                    fprintf(af, "%s\n", getenv("NBT_AUX_SOURCE"));
-                    fclose(af);
-                } else
-                    unlink("/fs/ram3/nbt-aa-aux");
-            }
-            snprintf(cpname, sizeof(cpname), "carplay-%u.log", session);
-            setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
-            carplay = spawn(cpargv, 0, cpname);
-            setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
-            report("running", session);
-            if (audio_conn == 0xf6 && !access("audioconn", X_OK) && system("./audioconn -b 0xf6 >> audioconn.log 2>&1"))
-                note("CarPlay over USB: the car did not grant connection f6 (audioconn.log); the next session uses the normal path");
-            began = ms();
-            while (!stopping && alive(&carplay) && alive(&ndec)) {
-                usleep(200000);
-                kind_note("carplay");
-                keep_reported(session);
-            }
-            report("draining", session);
-            end(&carplay);
-            unlink("/fs/ram3/nbt-aa-aux");
-            audio_route_cleanup(); /* removes f6 again */
-            if (ms() - began >= 60000)
-                carplay_failures = 0;
-            else if (++carplay_failures >= 3) {
-                note("nbt_carplay ended early 3 times: the iPhone is left alone until it is unplugged");
-                if (find_phone(&bus, &device) == PHONE_CARPLAY) /* its address after the CarPlay re-connect */
-                    ignore_dev(bus, device, found_v, found_p);
-                carplay_failures = 0;
-            }
-            if (!stopping)
-                sleep(2);
-            continue;
-        }
         if (attempts >= 3) {
             report("replug_required", session);
             sleep(2);
@@ -1192,11 +1055,6 @@ int main(int argc, char** argv)
         }
 
         /* step 3: the video chain for this session */
-        if (dmode && kind_blocked("android")) {
-            report("restart_required", session);
-            sleep(2);
-            continue;
-        }
         report("connecting", session);
         ++attempts;
         ++session;
@@ -1264,7 +1122,7 @@ int main(int argc, char** argv)
                           : live ? alive(&http)
                                  : (!access("http.ready", F_OK) && alive(&decoder) && alive(&http)))) {
             char* args[] = {"./oneplus_native", "--capture-video", bus_text, device_text, 0};
-            set_audio_mode(0); /* per session: usb-sound or the normal sound path */
+            set_audio_mode(); /* per session: usb-sound or the normal sound path */
             snprintf(bus_text, sizeof(bus_text), "%d", bus);
             snprintf(device_text, sizeof(device_text), "%d", device);
             {
@@ -1284,8 +1142,6 @@ int main(int argc, char** argv)
                 while (!stopping && alive(&capture)) {
                     const int chain_ok = dmode ? alive(&ndec)
                                                : alive(&http) && (live || (alive(&decoder) && (hw || alive(&frames))));
-                    if (dmode)
-                        kind_note("android");
                     if (!chain_ok) {
                         if (dmode) /* an nbt_decoder that ended is started again with the next session */
                             break;
@@ -1367,7 +1223,6 @@ int main(int argc, char** argv)
     }
 
 done:
-    end(&carplay);
     end(&hwv);
     if (center)
         hmi_visible();

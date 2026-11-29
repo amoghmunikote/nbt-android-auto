@@ -42,10 +42,9 @@ FILES = [
     (ENTRY / 'nbt_ipod_tap', 'rt/nbt_ipod_tap', RT + '/nbt_ipod_tap', '700'),
     (ENTRY / 'nbt_aa_ipod', 'rt/nbt_aa_ipod', RT + '/nbt_aa_ipod', '700'),
     (REPO / 'scripts' / 'nbt-aa-iap.sh', 'rt/iap.sh', RT + '/iap.sh', '700'),
-    # 1280-wide picture (nbt_decoder), wired CarPlay (nbt_carplay) and "Restart NBT" on the page (nbt_reset): the three
-    # GPLv3 programs from valinet's fork, see NOTICE.md. boot.sh uses nbt_decoder / nbt_carplay when they are present.
+    # 1280-wide picture (nbt_decoder), and "Restart NBT" on the page (nbt_reset): the two
+    # GPLv3 programs from valinet's fork, see NOTICE.md. boot.sh uses nbt_decoder when it is present.
     (ENTRY / 'nbt_decoder', 'rt/nbt_decoder', RT + '/nbt_decoder', '700'),
-    (ENTRY / 'nbt_carplay', 'rt/nbt_carplay', RT + '/nbt_carplay', '700'),
     (ENTRY / 'nbt_reset', 'rt/nbt_reset', RT + '/nbt_reset', '700'),
     # Valentin Radu's permission for binary releases: its conditions want the full text in every binary release, so it
     # goes into the payload and onto the head unit next to his programs (the installer shows it under "Credits")
