@@ -2,7 +2,20 @@
 
 Versions are named after the build date of the installer payload.
 
-## Unreleased (ported from valinet's fork, compiled with the QNX 6.5 gcc only, NOT run in a car)
+## Unreleased (2026-11-29, branch tier1-from-valinet, NOT built or run in a car)
+
+- **Apple CarPlay removed:** `src/carplay/` (`nbt_carplay`), its build steps, the lwIP / Monocypher fetching, the
+  one-kind-of-phone-per-boot guard ("Restart the NBT first") and the CarPlay text are gone. Android Auto only. The code
+  stays in the git history.
+- **Menu:** the page is called "Android Auto"; the iDrive **settings page** (nine switches) and the **Decoder button**
+  were removed. The switches are plain flag files in the package folder now.
+- **Hardware decoding is always on** (`boot.sh`); `nbt_decoder` still falls back to the CPU by itself. **60 fps is the
+  default** for the phone (`decoder.30fps` goes back to 30).
+- **BMW exit icon** on Android Auto's home screen presses MENU in the HMI (`/fs/ram3/nbt-aa-menu`, read by `nbt_knob`).
+- **Voice button:** a 3 second hold toggles the Google Assistant (start / dismiss), on by default.
+- **Steering-wheel roller** no longer skips tracks (`NBT_WHEEL_UP` / `NBT_WHEEL_DOWN` default to 0).
+
+## Unreleased, earlier (ported from valinet's fork, compiled with the QNX 6.5 gcc only, NOT run in a car)
 
 - **Night mode (Android Auto):** the headlights stand in for day/night (`controls.headlights` from the car's data goes to
   `/fs/ram3/nbt-aa-headlights`; the session tells the phone), so maps go dark at night.
