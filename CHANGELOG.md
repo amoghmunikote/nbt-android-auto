@@ -29,6 +29,10 @@ Versions are named after the build date of the installer payload.
   navigation prompts go to `input_stereo_3` over connection `b8` (`nbt_knob` builds it, mutes the main source, removes
   it again). Switched on by the package file `apple-source` containing the car's source id of the Apple entry (from the
   `[Source]` lines of `knob.log`); without the file nothing changes.
+- **Head-up display, first step (issue #31; nothing draws on a HUD yet):** `nbt_cluster --hud-probe` asks 82/00 and
+  82/02 what they are (reads only, logs every FBlock 0x82 message); package files `hud-probe` and `trace-most` (now with a
+  number of seconds) collect that in the car; `--inst` / `--dev` (files `hud-inst` / `hud-dev`) can draw into another
+  instance, for tests with the car parked. Procedure: car-docs `HUD.md`.
 - **60 fps (opt-in):** the package file `decoder.60fps` makes the session ask the phone for 60 pictures a second
   instead of 30 (patch 0004, valinet). Default unchanged; may load the head unit's CPU more.
 - **Session robustness:** a stall of up to 15 s (was 5) freezes the picture instead of ending the session; USB reads wait
