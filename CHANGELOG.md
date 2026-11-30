@@ -4,11 +4,6 @@ Versions are named after the build date of the installer payload.
 
 ## Unreleased (2026-11-29, branch tier1-from-valinet, NOT built or run in a car)
 
-- **6WA cluster and head-up display (untested):** `nbt_cluster --hud f15|f20` draws the Android Auto guidance with the 6WA
-  layout (panel, street / distance / unit texts, arrow as filled polygons, distance bar) that the HUD shows too. Handles
-  and call order are the factory navigation's, as published for NBT-AAD (Sq00ky, issues 303 / 326 / 52); the drawing is
-  our own. Switch on with an empty package file `hud-f15` (F15 layout) or `hud-f20`; without one the 6WB drawing runs.
-  Test with the car parked: `./nbt_cluster --hud f15 --demo --seconds 60`. Log: `[hud]` lines in `nbt-cluster.log`.
 - **Apple CarPlay removed:** `src/carplay/` (`nbt_carplay`), its build steps, the lwIP / Monocypher fetching, the
   one-kind-of-phone-per-boot guard ("Restart the NBT first") and the CarPlay text are gone. Android Auto only. The code
   stays in the git history.
