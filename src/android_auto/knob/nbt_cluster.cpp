@@ -17,7 +17,13 @@
 // The iDrive navigation has priority: a HUDTerminal result that matches none of our own recent commands means the NBT
 // draws a route itself; then nothing is sent until 20 s after its last activity.
 // Reads /fs/ram3/nbt-aa-native/nav.state (written by the AA session from the phone's navigation status).
-// usage: nbt_cluster [--seconds N]      Needs LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib (DSI library).
+// Two kinds of cluster (found in the NBT's own navigation, NavNBTHighController): the FPK / 6WB kind ("TopFrame 11-13",
+// drawn as above) and the older kind ("TopFrame 1-3") that a 6WA extended with head-up display has. On the second kind the
+// guidance goes to the HUD only (the cluster itself stays empty), and its display elements are looked up BY NAME (HUDTerminal
+// 201 GetInstanceId): TopFrame, 1.GuidingIcon (the arrow, polygons), ComingStreet (street), Distance and Unit (text; each
+// must be switched on with 204 first). At start the program asks for "TopFrame" and "Top_Frame_11": only "TopFrame" known =
+// the HUD mode below (car 2026-11-30, see car-docs HUD.md); anything else keeps the 6WB drawing.
+// usage: nbt_cluster [--seconds N] [--no-hud]      Needs LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib (DSI library).
 #include "most/client.hpp"
 #include <ctype.h>
 #include <math.h>
@@ -61,7 +67,11 @@ volatile long long g_bmwUntil = 0;
 volatile unsigned g_bmwResults = 0;
 
 bool g_probe = false;                                // --bmp: log every HUDTerminal answer
-volatile bool g_names = false;                       // --names: log the answers to the instance-name queries
+// HUD mode (the older "TopFrame 1-3" cluster): instance numbers asked from the cluster by name at start
+struct Hud { bool on; unsigned frame, icon, street, dist, unit; };
+Hud g_h = { false, 0, 0, 0, 0, 0 };
+volatile int g_idState = 0;                          // GetInstanceId answer: 0 waiting, 1 answered, -1 unknown name / error
+volatile unsigned g_idValue = 0;
 void put16(std::vector<uint8_t>& b, int v) { b.push_back((uint8_t)((v >> 8) & 0xff)); b.push_back((uint8_t)(v & 0xff)); }
 void send(uint16_t fkt, const std::vector<uint8_t>& data, uint32_t tx = 4) {
     nbt::most::Msg m;
@@ -86,10 +96,9 @@ void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
             g_benchT = nowMs(); g_benchOp = m.op;
         }
     }
-    if (g_names && m.fblock == kFb && m.src == kKombi && (m.fkt == 0x200 || m.fkt == 0x201 || m.fkt == 0x203)) {
-        char hex[200] = ""; size_t o = 0;
-        for (size_t i = 0; i < m.len && i < 60; ++i) o += snprintf(hex + o, sizeof(hex) - o, "%02X ", m.data[i]);
-        printf("[names] answer fkt %03X op %X tx %u len %u: %s\n", m.fkt, m.op, m.txType, (unsigned)m.len, hex);
+    if (m.fblock == kFb && m.src == kKombi && m.fkt == 0x201) {                      // answer to GetInstanceId
+        if (m.op == 0xD && m.len >= 4) { g_idValue = ((unsigned)m.data[0] << 24) | ((unsigned)m.data[1] << 16) | ((unsigned)m.data[2] << 8) | m.data[3]; g_idState = 1; }
+        else if (m.op == 9) g_idState = -1;                                       // 00 00 07 01 = no such name
     }
     if (g_probe && m.fblock == kFb && m.src == kKombi && (m.fkt >= 0xC00 || m.fkt == 0x300 || m.op != 0xD)) {
         char hex[100] = ""; size_t o = 0;
@@ -111,7 +120,8 @@ void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
         // the iDrive navigation draws in bursts (polygons 21D, buffer swaps 20E, cursor C06, bar 227): only several foreign
         // drawing results within 3 s count (car 2026-11-08: single stray results made v2 yield wrongly)
         static long long first = 0; static unsigned count = 0;
-        const bool drawing = m.fkt == 0x21D || m.fkt == 0x20E || m.fkt == 0xC06 || m.fkt == 0x227 || m.fkt == 0xC09;
+        const bool drawing = m.fkt == 0x21D || m.fkt == 0x20E || m.fkt == 0xC06 || m.fkt == 0x227 || m.fkt == 0xC09 ||
+                             (g_h.on && (m.fkt == 0x204 || m.fkt == 0x210 || m.fkt == 0x220 || m.fkt == 0x21B));
         if (t - first > 3000) { first = t; count = 0; }
         if (drawing) ++count;
         static long long lastLog = 0;
@@ -360,6 +370,137 @@ std::string fitStreet(const std::string& isoIn) {  // the field shows about 15 c
     std::string r = iso.substr(0, cut);
     while (!r.empty() && (r[r.size() - 1] == ' ' || r[r.size() - 1] == '-')) r.erase(r.size() - 1);
     return r;
+}
+
+// ---- HUD mode: the older cluster kind ("TopFrame 1-3", a 6WA extended with head-up display) -----------------------------
+// Instance numbers by name (HUDTerminal 201, request [u16 0][01 name 00], answer = the number; unknown name = ErrorAck 07 01).
+bool instanceId(const char* name, unsigned& id) {
+    std::vector<uint8_t> b; put16(b, 0); b.push_back(1);                             // 01 = ISO-8859-15
+    for (const char* c = name; *c; ++c) b.push_back((uint8_t)*c);
+    b.push_back(0);
+    g_idState = 0;
+    send(0x201, b);
+    for (int w = 0; w < 30 && g_idState == 0 && !g_stop; ++w) usleep(100000);
+    if (g_idState != 1) return false;
+    id = g_idValue;
+    return true;
+}
+// true = this is the older kind and the HUD mode is on (g_h filled in). The FPK kind knows "Top_Frame_11" and keeps the
+// 6WB drawing; no answer at all (cluster not ready, other hardware) also keeps it.
+bool detectHud() {
+    unsigned frame = 0, fpk = 0;
+    bool answered = false;
+    for (int attempt = 0; attempt < 3 && !answered && !g_stop; ++attempt) {
+        answered = instanceId("TopFrame", frame) || g_idState == -1;                 // an answer, even "unknown name", is an answer
+        if (!answered) usleep(500000);
+    }
+    if (!answered) { printf("[cluster] instance query not answered: 6WB drawing\n"); return false; }
+    if (g_idState == -1) { printf("[cluster] no 'TopFrame' in this cluster: 6WB drawing\n"); return false; }
+    if (instanceId("Top_Frame_11", fpk)) { printf("[cluster] FPK cluster (Top_Frame_11 = %u): 6WB drawing\n", fpk); return false; }
+    Hud h = { false, frame, 0, 0, 0, 0 };
+    if (!instanceId("1.GuidingIcon", h.icon) || !instanceId("ComingStreet", h.street) || !instanceId("Distance", h.dist) ||
+        !instanceId("Unit", h.unit)) {
+        printf("[cluster] TopFrame known but not the guidance elements: 6WB drawing\n");
+        return false;
+    }
+    h.on = true;
+    g_h = h;
+    printf("[cluster] HUD mode: TopFrame %u, arrow %u, street %u, distance %u, unit %u\n", h.frame, h.icon, h.street, h.dist, h.unit);
+    return true;
+}
+// The arrow area of the HUD reports no size (0 x 0); what is visible is about x 22..95, y 24..76 (car 2026-11-30: an arrow
+// from x = 10 lost its tip, one from x = 22 to 95 / y 24 to 76 was whole). Everything below stays inside that.
+// Colour 15 is white by day and the HUD turns it red at night by itself.
+const uint8_t kHudColour = 15;
+const double kCx = 58;                                  // centre line of the arrow
+void hudShaft(const std::vector<V>& path, double half = 7, double headLen = 18, double headHalf = 16) {
+    arrowOutline(path, half, headLen, headHalf, 3);     // type 3 = filled
+}
+void hudTurn(double ang) {
+    std::vector<V> p; p.push_back(V{kCx, 78});
+    if (ang == 0) { p.push_back(V{kCx, 54}); hudShaft(p); return; }
+    const bool sharp = ang > 100 || ang < -100;
+    V knee = { kCx, sharp ? 54.0 : 58.0 };
+    p.push_back(knee); p.push_back(at(knee, ang, sharp ? 10 : 14));
+    hudShaft(p, 7, sharp ? 16 : 18, sharp ? 14 : 16);
+}
+void hudUTurn(bool left) {
+    const double s = left ? -1 : 1;
+    std::vector<V> p; p.push_back(V{kCx - s * 14, 78}); p.push_back(V{kCx - s * 14, 40});
+    p.push_back(V{kCx + s * 14, 40}); p.push_back(V{kCx + s * 14, 56});
+    hudShaft(p, 5, 12, 11);
+}
+void hudRoundabout(double exitDeg) {
+    V c = { kCx, 52 };
+    std::vector<Pt> ring;
+    for (int i = 0; i <= 16; ++i) { V q = at(c, i * 22.5, 13); ring.push_back(P(q.x, q.y)); }
+    polyline(ring, 2);
+    std::vector<Pt> in; in.push_back(P(kCx, 78)); in.push_back(P(kCx, 65)); polyline(in, 2);
+    std::vector<V> ex; ex.push_back(at(c, exitDeg, 13)); ex.push_back(at(c, exitDeg, 22));
+    hudShaft(ex, 4, 10, 9);
+}
+void hudDestination() {
+    std::vector<Pt> pole; pole.push_back(P(48, 78)); pole.push_back(P(48, 28)); polyline(pole, 2);
+    std::vector<Pt> flag; flag.push_back(P(48, 28)); flag.push_back(P(76, 40)); flag.push_back(P(48, 52)); polyline(flag, 3);
+}
+void hudManeuver(int type, bool hasAngle, long long angle) {
+    switch (type) {
+        case 3: case 5: hudTurn(-45); break;                // keep / slight left
+        case 4: case 6: hudTurn(45); break;                 // keep / slight right
+        case 7: hudTurn(-90); break;                        // turn left
+        case 8: hudTurn(90); break;                         // turn right
+        case 9: hudTurn(-135); break;                       // sharp left
+        case 10: hudTurn(135); break;                       // sharp right
+        case 11: hudUTurn(true); break;
+        case 12: hudUTurn(false); break;
+        case 13: case 15: case 17: case 19: case 21: case 23: case 25: case 27: hudTurn(-35); break;
+        case 14: case 16: case 18: case 20: case 22: case 24: case 26: case 28: hudTurn(35); break;
+        case 29: case 30: case 31: case 32: case 33: case 34: case 35: case 43: case 44: case 45: case 46: {
+            double exitDeg = hasAngle ? 180.0 - (double)angle : 0.0;   // as the 6WB drawing: counter-clockwise roundabouts
+            if (type == 32 || type == 33 || type == 43 || type == 44) exitDeg = hasAngle ? (double)angle - 180.0 : 0.0;
+            hudRoundabout(exitDeg);
+            break;
+        }
+        case 39: case 40: case 41: case 42: hudDestination(); break;
+        default: hudTurn(0); break;                         // straight, depart, name change, unknown
+    }
+}
+struct HudState { bool shown; int drawn; long long angle; std::string street, dist, unit; };
+HudState g_hs = { false, -1000, -999, "\x01", "\x01", "\x01" };
+void hudHide() {
+    clearInst(g_h.icon); text(g_h.street, ""); text(g_h.dist, ""); text(g_h.unit, "");
+    visible(g_h.icon, false); visible(g_h.dist, false); visible(g_h.unit, false); visible(g_h.frame, false);
+    g_hs.shown = false;
+}
+// one pass of the main loop in HUD mode: want = the phone guides and the iDrive navigation does not
+void hudStep(bool want, bool bmw, const Nav& n) {
+    if (want && !g_hs.shown) {
+        printf("[cluster] HUD show (AA navigation active)\n");
+        visible(g_h.frame, true); visible(g_h.dist, true); visible(g_h.unit, true); visible(g_h.icon, true);
+        g_hs.shown = true; g_hs.drawn = -1000; g_hs.angle = -999; g_hs.street = g_hs.dist = g_hs.unit = "\x01";
+    }
+    if (want && g_hs.shown) {
+        const long long ang = n.hasAngle ? n.angle : -999;
+        if (n.type != g_hs.drawn || ang != g_hs.angle) {
+            printf("[cluster] HUD arrow: type %d (%lld m)\n", n.type, n.dist);
+            clearInst(g_h.icon); g_inst = g_h.icon; g_item = 0x80;
+            colour(g_h.icon, kHudColour);
+            hudManeuver(n.type, n.hasAngle, n.angle);
+            g_hs.drawn = n.type; g_hs.angle = ang;
+        }
+        std::string street = fitStreet(toIso(n.road));
+        std::string dist = n.distText;
+        for (size_t i = 0; i < dist.size(); ++i) if (dist[i] == ',') dist[i] = '.';   // the big font has no comma
+        if (dist.size() > 5) dist = dist.substr(0, 5);
+        const std::string unit = unitText(n.unit);
+        if (street != g_hs.street) { text(g_h.street, street); g_hs.street = street; }
+        if (dist != g_hs.dist) { text(g_h.dist, dist); g_hs.dist = dist; }
+        if (unit != g_hs.unit) { text(g_h.unit, unit); g_hs.unit = unit; }
+    }
+    if (!want && g_hs.shown) {
+        if (!bmw) { printf("[cluster] HUD hide\n"); hudHide(); }
+        else { printf("[cluster] handing the HUD to the iDrive navigation\n"); g_hs.shown = false; }
+    }
 }
 
 // ---- road shields as bitmaps ------------------------------------------------------------------------------------------
@@ -695,34 +836,9 @@ void mapDemo(long seconds, unsigned a) {
 }
 }
 
-// --names: asks the cluster for the instance numbers of the named display elements (HUDTerminal GetInstanceId, function 201,
-// a guess: the controller's record for 201 is "u16, String(255), ..., u16"). A query only, nothing is drawn. The names are the
-// ones the iDrive navigation uses (NavNBTHighController): TopFrame ... for the older TF1-3 clusters, ..._11_ ... for the
-// FPK (TF11-13) ones. Which of them the cluster knows says which kind this car has. Both layouts of the request are tried:
-// A = u16 0, then the name; B = the name alone. The answers are logged as "[names] answer ...".
-void namesQuery() {
-    g_names = true;
-    static const char* const names[] = { "TopFrame", "TopFrame2", "1.GuidingIcon", "ComingStreet", "Distance",
-                                         "Top_Frame_11", "Coming_Road_11_1", "Guiding_Icon_11_1", "Top_Frame_12", 0 };
-    for (int v = 0; v < 2 && !g_stop; ++v) {
-        for (int i = 0; names[i] && !g_stop; ++i) {
-            std::vector<uint8_t> b;
-            if (v == 0) put16(b, 0);
-            b.push_back(1);                                  // 01 = ISO-8859-15, as in the text command
-            for (const char* c = names[i]; *c; ++c) b.push_back((uint8_t)*c);
-            b.push_back(0);
-            printf("[names] ask 201 variant %c '%s'\n", v == 0 ? 'A' : 'B', names[i]);
-            send(0x201, b);
-            for (int w = 0; w < 6 && !g_stop; ++w) usleep(100000);
-        }
-    }
-    for (int w = 0; w < 30 && !g_stop; ++w) usleep(100000);
-    printf("[names] done\n");
-}
-
 int main(int argc, char** argv) {
     long seconds = 0;
-    bool demo = false, frames = false, doBench = false, doBench2 = false, doMapDemo = false, doNames = false; unsigned mapInst = 0x21;
+    bool demo = false, frames = false, doBench = false, doBench2 = false, doMapDemo = false, noHud = false; unsigned mapInst = 0x21;
     int bmpVariant = -1; unsigned bmpInst = 0x18; std::string bmpRoad = "A66";
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--seconds") && i + 1 < argc) seconds = atol(argv[++i]);
@@ -731,12 +847,12 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--bench2")) doBench2 = true;
         else if (!strcmp(argv[i], "--mapdemo")) doMapDemo = true;   // with --seconds
         else if (!strcmp(argv[i], "--mapinst") && i + 1 < argc) mapInst = (unsigned)strtoul(argv[++i], 0, 16);   // bitmap throughput test (car parked, no route)
-        else if (!strcmp(argv[i], "--names")) doNames = true;   // query the instance numbers by name (no drawing)
+        else if (!strcmp(argv[i], "--no-hud")) noHud = true;   // never use the HUD mode (the older cluster kind)
         else if (!strcmp(argv[i], "--demo")) demo = true;   // fixed test data instead of the phone (with --seconds)
         else if (!strcmp(argv[i], "--bmp") && i + 3 < argc) {   // --bmp VARIANT INST(hex) ROAD   e.g. --bmp 1 18 A66
             bmpVariant = atoi(argv[++i]); bmpInst = (unsigned)strtoul(argv[++i], 0, 16); bmpRoad = argv[++i];
         }
-        else { fprintf(stderr, "usage: %s [--seconds N] | --names | --bmp VARIANT INST ROAD\n", argv[0]); return 2; }
+        else { fprintf(stderr, "usage: %s [--seconds N] [--no-hud] | --bmp VARIANT INST ROAD\n", argv[0]); return 2; }
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
     signal(SIGTERM, onSignal); signal(SIGINT, onSignal); signal(SIGPIPE, SIG_IGN);
@@ -744,7 +860,6 @@ int main(int argc, char** argv) {
     for (int w = 0; w < 50 && g_most.state() != nbt::most::kUp && !g_stop; ++w) usleep(100000);
     if (g_most.state() != nbt::most::kUp) { printf("[cluster] MOST link not up\n"); return 3; }
     printf("[cluster] v2 up, own device 0x%04X\n", g_most.deviceId());
-    if (doNames) { namesQuery(); fflush(stdout); _exit(0); }
     if (doBench) { bench(); fflush(stdout); _exit(0); }
     if (doBench2) { bench2(); fflush(stdout); _exit(0); }
     if (doMapDemo) { mapDemo(seconds ? seconds : 40, mapInst); fflush(stdout); _exit(0); }
@@ -785,6 +900,7 @@ int main(int argc, char** argv) {
         printf("[bmp] done\n"); fflush(stdout); _exit(0);
     }
 
+    const bool hudMode = !noHud && detectHud();
     const long long t0 = nowMs();
     bool shown = false, barShown = false;
     int drawn = -1000; long long drawnAngle = -999; std::string drawnExits, drawnLanes;
@@ -806,6 +922,7 @@ int main(int argc, char** argv) {
         const bool bmw = t < g_bmwUntil;
         if (g_bmwResults != lastBmw) { if (!bmw || shown) printf("[cluster] iDrive navigation draws: yielding\n"); lastBmw = g_bmwResults; }
         const bool want = !bmw && fresh && (n.status == 1 || n.status == 3) && (demo || aaRunning());
+        if (hudMode) { hudStep(want, bmw, n); usleep(250000); continue; }
         if (want && !shown) {
             printf("[cluster] show (AA navigation active)\n");
             visible(kOther, false); clearInst(kDraw);
@@ -874,6 +991,7 @@ int main(int argc, char** argv) {
         }
         usleep(250000);
     }
+    if (hudMode && g_hs.shown && !(nowMs() < g_bmwUntil)) { hudHide(); usleep(300000); }
     if (shown && !(nowMs() < g_bmwUntil)) {
         clearInst(kDraw); text(kStreet, ""); text(kDist, ""); text(kUnit, ""); visible(kIconA, false); visible(kIconB, false);
         clearInst(kLanes); visible(kLanes, false); visible(kBar, false); visible(kArea, false);
