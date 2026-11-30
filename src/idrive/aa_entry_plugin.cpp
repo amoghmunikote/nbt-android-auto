@@ -224,8 +224,14 @@ bool onPdc(void*,const bmw::BasicString<unsigned short>& v){
             g_pdcFromAa=false;
             g_pdcOffMs=now_ms();
             unlink(kLeave);
-            g_pdcBack=true;                                   // ShowPoll: MENU, then the hold
-            plog("parking assistant off: back to Android Auto",0);
+            // The package file pdc-passive switches the return off: nothing is sent to iDrive after the parking assistant (no MENU,
+            // no hold event); the user goes back through Menu -> Multimedia -> Android Auto. Car 2026-11-30: with the MENU and
+            // the hold after PDC the head unit reset (watchdog error in the stock Connectivity process) 0.1 to 0.5 s after the hold, twice.
+            if(access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/pdc-passive",F_OK)==0)plog("parking assistant off: passive (file pdc-passive), nothing sent",0);
+            else{
+                g_pdcBack=true;                               // ShowPoll: MENU, then the hold
+                plog("parking assistant off: back to Android Auto",0);
+            }
         }
     }
     return true;
