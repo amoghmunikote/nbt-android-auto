@@ -90,6 +90,9 @@ def main():
     args = parser.parse_args()
     version = args.version
     if args.built:
+        # the page file, manifest and texts of the plugin come from src/idrive, not from an old build output folder
+        subprocess.run([sys.executable, str(REPO / 'src' / 'idrive' / 'make_aa_entry_resources.py'),
+                        str(args.built.resolve() / 'plugin-resources')], check=True)
         files = built_files(args.built.resolve(), args.pem_dir.resolve())
         pems = {}
         for source, name, _, _ in files:   # read the PEMs before OUT is replaced (they may live in it)

@@ -1,7 +1,7 @@
 # NBT Android Auto Installer
 
-Installiert Android Auto und CarPlay auf einem originalen BMW NBT (QNX). Danach gibt es unter **Multimedia** den
-Eintrag **Android Auto / CarPlay**. Der Installer braucht nur SSH-Zugang zum NBT: IP-Adresse und root-Passwort.
+Installiert Android Auto auf einem originalen BMW NBT (QNX). Danach gibt es unter **Multimedia** den
+Eintrag **Android Auto**. Der Installer braucht nur SSH-Zugang zum NBT: IP-Adresse und root-Passwort.
 Das Passwort wird nirgends gespeichert.
 
 ## Vorher: SSH-Zugang freischalten
@@ -27,7 +27,7 @@ Das Freischalten verändert die Konfiguration des Geräts. Wie alles hier geschi
 3. IP-Adresse und Passwort eingeben, dann **Installieren / Aktualisieren** klicken.
 4. Das NBT neu starten: die Frage des Installers mit Ja beantworten oder im Installer **NBT neu starten** klicken
    (neu in 2026.11.28, noch nicht am Auto getestet). Ohne Neustart erscheint der Menüeintrag nicht.
-5. Telefon per USB anstecken und **Multimedia → Android Auto / CarPlay** wählen. Ein iPhone fragt beim ersten Mal
+5. Telefon per USB anstecken und **Multimedia → Android Auto** wählen. 
    „Diesem Computer vertrauen?“.
 6. Für den Ton das Telefon zusätzlich per Bluetooth mit dem Auto verbinden (siehe unten). Die Reihenfolge ist egal.
 
