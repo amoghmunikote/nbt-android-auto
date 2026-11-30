@@ -27,8 +27,7 @@ Das Freischalten verändert die Konfiguration des Geräts. Wie alles hier geschi
 3. IP-Adresse und Passwort eingeben, dann **Installieren / Aktualisieren** klicken.
 4. Das NBT neu starten: die Frage des Installers mit Ja beantworten oder im Installer **NBT neu starten** klicken
    (neu in 2026.11.28, noch nicht am Auto getestet). Ohne Neustart erscheint der Menüeintrag nicht.
-5. Telefon per USB anstecken und **Multimedia → Android Auto** wählen. 
-   „Diesem Computer vertrauen?“.
+5. Telefon per USB anstecken und **Multimedia → Android Auto** wählen.
 6. Für den Ton das Telefon zusätzlich per Bluetooth mit dem Auto verbinden (siehe unten). Die Reihenfolge ist egal.
 
 ## Was das Paket auf dem NBT kann
