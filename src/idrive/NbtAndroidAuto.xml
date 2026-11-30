@@ -21,7 +21,6 @@
       <raIntModel id="5" value="10"/>
       <textIdModel id="8" textId="13" preinst="false"/>
       <textIdModel id="9" textId="13" preinst="false"/>
-      <textIdModel id="24" textId="10" preinst="false"/>
       <textIdModel id="25" textId="19" preinst="false"/>
       <!-- 70, not 26: every id in this file must be unique across actions, models, components, states and events. With a
            model 26 next to action 26 the button of action 26 did nothing (valinet's car 2026-11-12, this car 2026-11-24:

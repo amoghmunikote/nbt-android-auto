@@ -80,7 +80,7 @@ const unsigned kRestartState=32;                     // "Android Auto neu starte
 const unsigned kEvPoolFirst=200, kEvPoolCount=400, kEvPoolUses=10, kEvBackFirst=180, kEvBackCount=20;
 // text ids in NbtAndroidAuto_ALL_Texts.zip (make_aa_entry_resources.py)
 enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplug=6, kTxtUnsupported=7,
-       kTxtServiceDown=8, kTxtSeveral=9, kTxtDecoderSw=11, kTxtDecoderHw=12,
+       kTxtServiceDown=8, kTxtSeveral=9,
        kTxtRestartFirst=14 };   // another kind of phone had the picture in this start of the head unit (native_service)
 void touch(const char* path) { int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0644); if(fd>=0)close(fd); }
 // --- automatic start of the Android Auto service (boot.sh of the persistent package), like the NBT-AAD reference:
