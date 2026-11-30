@@ -97,6 +97,8 @@ void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
         }
     }
     if (m.fblock == kFb && m.src == kKombi && m.fkt == 0x201) {                      // answer to GetInstanceId
+        printf("[cluster] 201 answer op %X len %u: %02X %02X %02X %02X\n", m.op, (unsigned)m.len, m.len > 0 ? m.data[0] : 0,
+               m.len > 1 ? m.data[1] : 0, m.len > 2 ? m.data[2] : 0, m.len > 3 ? m.data[3] : 0);
         if (m.op == 0xD && m.len >= 4) { g_idValue = ((unsigned)m.data[0] << 24) | ((unsigned)m.data[1] << 16) | ((unsigned)m.data[2] << 8) | m.data[3]; g_idState = 1; }
         else if (m.op == 9) g_idState = -1;                                       // 00 00 07 01 = no such name
     }
@@ -381,32 +383,33 @@ bool instanceId(const char* name, unsigned& id) {
     g_idState = 0;
     send(0x201, b);
     for (int w = 0; w < 30 && g_idState == 0 && !g_stop; ++w) usleep(100000);
+    printf("[cluster] instance '%s': %s\n", name, g_idState == 1 ? "found" : g_idState == -1 ? "unknown to the cluster" : "no answer");
     if (g_idState != 1) return false;
     id = g_idValue;
     return true;
 }
-// true = this is the older kind and the HUD mode is on (g_h filled in). The FPK kind knows "Top_Frame_11" and keeps the
-// 6WB drawing; no answer at all (cluster not ready, other hardware) also keeps it.
-bool detectHud() {
+// 1 = this is the older kind and the HUD mode is on (g_h filled in); 0 = another kind (the FPK kind knows "Top_Frame_11"):
+// the 6WB drawing; -1 = no answer (the cluster is not ready yet right after the start of the head unit: ask again later).
+int detectHud(int attempts) {
     unsigned frame = 0, fpk = 0;
     bool answered = false;
-    for (int attempt = 0; attempt < 3 && !answered && !g_stop; ++attempt) {
+    for (int attempt = 0; attempt < attempts && !answered && !g_stop; ++attempt) {
         answered = instanceId("TopFrame", frame) || g_idState == -1;                 // an answer, even "unknown name", is an answer
         if (!answered) usleep(500000);
     }
-    if (!answered) { printf("[cluster] instance query not answered: 6WB drawing\n"); return false; }
-    if (g_idState == -1) { printf("[cluster] no 'TopFrame' in this cluster: 6WB drawing\n"); return false; }
-    if (instanceId("Top_Frame_11", fpk)) { printf("[cluster] FPK cluster (Top_Frame_11 = %u): 6WB drawing\n", fpk); return false; }
+    if (!answered) { printf("[cluster] instance query not answered yet\n"); return -1; }
+    if (g_idState == -1) { printf("[cluster] no 'TopFrame' in this cluster: 6WB drawing\n"); return 0; }
+    if (instanceId("Top_Frame_11", fpk)) { printf("[cluster] FPK cluster (Top_Frame_11 = %u): 6WB drawing\n", fpk); return 0; }
     Hud h = { false, frame, 0, 0, 0, 0 };
     if (!instanceId("1.GuidingIcon", h.icon) || !instanceId("ComingStreet", h.street) || !instanceId("Distance", h.dist) ||
         !instanceId("Unit", h.unit)) {
         printf("[cluster] TopFrame known but not the guidance elements: 6WB drawing\n");
-        return false;
+        return 0;
     }
     h.on = true;
     g_h = h;
     printf("[cluster] HUD mode: TopFrame %u, arrow %u, street %u, distance %u, unit %u\n", h.frame, h.icon, h.street, h.dist, h.unit);
-    return true;
+    return 1;
 }
 // The arrow area of the HUD reports no size (0 x 0); what is visible is about x 22..95, y 24..76 (car 2026-11-30: an arrow
 // from x = 10 lost its tip, one from x = 22 to 95 / y 24 to 76 was whole). Everything below stays inside that.
@@ -900,14 +903,31 @@ int main(int argc, char** argv) {
         printf("[bmp] done\n"); fflush(stdout); _exit(0);
     }
 
-    const bool hudMode = !noHud && detectHud();
     const long long t0 = nowMs();
+    // Which kind of cluster: asked at start, and again every 15 s until the cluster answers (right after the start of the head
+    // unit it does not yet: car 2026-11-30). Nothing is drawn before that is decided; after 2 minutes without an answer the 6WB
+    // drawing is used as before.
+    int hudState = noHud ? 0 : -1;                       // -1 not decided, 0 6WB drawing, 1 HUD mode
+    // The package file "hud" forces the HUD mode with the instance numbers measured on a 6WA extended with HUD (car 2026-11-30:
+    // TopFrame 1, 1.GuidingIcon 4, ComingStreet 0x0C, Distance 0x10, Unit 0x0D), whatever the query says.
+    if (!noHud && access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/hud", F_OK) == 0) {
+        Hud h = { true, 1, 4, 0x0C, 0x10, 0x0D };
+        g_h = h; hudState = 1;
+        printf("[cluster] HUD mode forced by the file hud: TopFrame %u, arrow %u, street %u, distance %u, unit %u\n", h.frame, h.icon, h.street, h.dist, h.unit);
+    }
+    long long nextDetect = 0;
     bool shown = false, barShown = false;
     int drawn = -1000; long long drawnAngle = -999; std::string drawnExits, drawnLanes;
     std::string shownStreet = "\x01", shownDist = "\x01", shownUnit = "\x01", shownShield;
     int lastBar = -1; unsigned lastBmw = 0;
     while (!g_stop && (!seconds || nowMs() - t0 < seconds * 1000LL)) {
         const long long t = nowMs();
+        if (hudState < 0 && t >= nextDetect) {
+            hudState = detectHud(nextDetect == 0 ? 3 : 1);
+            nextDetect = nowMs() + 15000;
+            if (hudState < 0 && nowMs() - t0 > 120000) { printf("[cluster] no answer for 2 minutes: 6WB drawing\n"); hudState = 0; }
+        }
+        if (hudState < 0) { usleep(500000); continue; }
         Nav n;
         bool haveNav;
         if (demo) {                                       // keep right onto the motorway, 2 of 4 lanes, counting down
@@ -922,7 +942,7 @@ int main(int argc, char** argv) {
         const bool bmw = t < g_bmwUntil;
         if (g_bmwResults != lastBmw) { if (!bmw || shown) printf("[cluster] iDrive navigation draws: yielding\n"); lastBmw = g_bmwResults; }
         const bool want = !bmw && fresh && (n.status == 1 || n.status == 3) && (demo || aaRunning());
-        if (hudMode) { hudStep(want, bmw, n); usleep(250000); continue; }
+        if (hudState == 1) { hudStep(want, bmw, n); usleep(250000); continue; }
         if (want && !shown) {
             printf("[cluster] show (AA navigation active)\n");
             visible(kOther, false); clearInst(kDraw);
@@ -991,7 +1011,7 @@ int main(int argc, char** argv) {
         }
         usleep(250000);
     }
-    if (hudMode && g_hs.shown && !(nowMs() < g_bmwUntil)) { hudHide(); usleep(300000); }
+    if (hudState == 1 && g_hs.shown && !(nowMs() < g_bmwUntil)) { hudHide(); usleep(300000); }
     if (shown && !(nowMs() < g_bmwUntil)) {
         clearInst(kDraw); text(kStreet, ""); text(kDist, ""); text(kUnit, ""); visible(kIconA, false); visible(kIconB, false);
         clearInst(kLanes); visible(kLanes, false); visible(kBar, false); visible(kArea, false);
