@@ -61,6 +61,7 @@ volatile long long g_bmwUntil = 0;
 volatile unsigned g_bmwResults = 0;
 
 bool g_probe = false;                                // --bmp: log every HUDTerminal answer
+volatile bool g_names = false;                       // --names: log the answers to the instance-name queries
 void put16(std::vector<uint8_t>& b, int v) { b.push_back((uint8_t)((v >> 8) & 0xff)); b.push_back((uint8_t)(v & 0xff)); }
 void send(uint16_t fkt, const std::vector<uint8_t>& data, uint32_t tx = 4) {
     nbt::most::Msg m;
@@ -84,6 +85,11 @@ void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
         else if (m.src == kKombi && m.len >= 2 && (unsigned)((m.data[0] << 8) | m.data[1]) == g_benchInst && g_benchOp < 0) {
             g_benchT = nowMs(); g_benchOp = m.op;
         }
+    }
+    if (g_names && m.fblock == kFb && m.src == kKombi && (m.fkt == 0x200 || m.fkt == 0x201 || m.fkt == 0x203)) {
+        char hex[200] = ""; size_t o = 0;
+        for (size_t i = 0; i < m.len && i < 60; ++i) o += snprintf(hex + o, sizeof(hex) - o, "%02X ", m.data[i]);
+        printf("[names] answer fkt %03X op %X tx %u len %u: %s\n", m.fkt, m.op, m.txType, (unsigned)m.len, hex);
     }
     if (g_probe && m.fblock == kFb && m.src == kKombi && (m.fkt >= 0xC00 || m.fkt == 0x300 || m.op != 0xD)) {
         char hex[100] = ""; size_t o = 0;
@@ -689,9 +695,34 @@ void mapDemo(long seconds, unsigned a) {
 }
 }
 
+// --names: asks the cluster for the instance numbers of the named display elements (HUDTerminal GetInstanceId, function 201,
+// a guess: the controller's record for 201 is "u16, String(255), ..., u16"). A query only, nothing is drawn. The names are the
+// ones the iDrive navigation uses (NavNBTHighController): TopFrame ... for the older TF1-3 clusters, ..._11_ ... for the
+// FPK (TF11-13) ones. Which of them the cluster knows says which kind this car has. Both layouts of the request are tried:
+// A = u16 0, then the name; B = the name alone. The answers are logged as "[names] answer ...".
+void namesQuery() {
+    g_names = true;
+    static const char* const names[] = { "TopFrame", "TopFrame2", "1.GuidingIcon", "ComingStreet", "Distance",
+                                         "Top_Frame_11", "Coming_Road_11_1", "Guiding_Icon_11_1", "Top_Frame_12", 0 };
+    for (int v = 0; v < 2 && !g_stop; ++v) {
+        for (int i = 0; names[i] && !g_stop; ++i) {
+            std::vector<uint8_t> b;
+            if (v == 0) put16(b, 0);
+            b.push_back(1);                                  // 01 = ISO-8859-15, as in the text command
+            for (const char* c = names[i]; *c; ++c) b.push_back((uint8_t)*c);
+            b.push_back(0);
+            printf("[names] ask 201 variant %c '%s'\n", v == 0 ? 'A' : 'B', names[i]);
+            send(0x201, b);
+            for (int w = 0; w < 6 && !g_stop; ++w) usleep(100000);
+        }
+    }
+    for (int w = 0; w < 30 && !g_stop; ++w) usleep(100000);
+    printf("[names] done\n");
+}
+
 int main(int argc, char** argv) {
     long seconds = 0;
-    bool demo = false, frames = false, doBench = false, doBench2 = false, doMapDemo = false; unsigned mapInst = 0x21;
+    bool demo = false, frames = false, doBench = false, doBench2 = false, doMapDemo = false, doNames = false; unsigned mapInst = 0x21;
     int bmpVariant = -1; unsigned bmpInst = 0x18; std::string bmpRoad = "A66";
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--seconds") && i + 1 < argc) seconds = atol(argv[++i]);
@@ -700,11 +731,12 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--bench2")) doBench2 = true;
         else if (!strcmp(argv[i], "--mapdemo")) doMapDemo = true;   // with --seconds
         else if (!strcmp(argv[i], "--mapinst") && i + 1 < argc) mapInst = (unsigned)strtoul(argv[++i], 0, 16);   // bitmap throughput test (car parked, no route)
+        else if (!strcmp(argv[i], "--names")) doNames = true;   // query the instance numbers by name (no drawing)
         else if (!strcmp(argv[i], "--demo")) demo = true;   // fixed test data instead of the phone (with --seconds)
         else if (!strcmp(argv[i], "--bmp") && i + 3 < argc) {   // --bmp VARIANT INST(hex) ROAD   e.g. --bmp 1 18 A66
             bmpVariant = atoi(argv[++i]); bmpInst = (unsigned)strtoul(argv[++i], 0, 16); bmpRoad = argv[++i];
         }
-        else { fprintf(stderr, "usage: %s [--seconds N] | --bmp VARIANT INST ROAD\n", argv[0]); return 2; }
+        else { fprintf(stderr, "usage: %s [--seconds N] | --names | --bmp VARIANT INST ROAD\n", argv[0]); return 2; }
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
     signal(SIGTERM, onSignal); signal(SIGINT, onSignal); signal(SIGPIPE, SIG_IGN);
@@ -712,6 +744,7 @@ int main(int argc, char** argv) {
     for (int w = 0; w < 50 && g_most.state() != nbt::most::kUp && !g_stop; ++w) usleep(100000);
     if (g_most.state() != nbt::most::kUp) { printf("[cluster] MOST link not up\n"); return 3; }
     printf("[cluster] v2 up, own device 0x%04X\n", g_most.deviceId());
+    if (doNames) { namesQuery(); fflush(stdout); _exit(0); }
     if (doBench) { bench(); fflush(stdout); _exit(0); }
     if (doBench2) { bench2(); fflush(stdout); _exit(0); }
     if (doMapDemo) { mapDemo(seconds ? seconds : 40, mapInst); fflush(stdout); _exit(0); }
