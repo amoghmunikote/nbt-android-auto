@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -95,7 +96,16 @@ def main():
             if name.endswith('.pem'):
                 pems[name] = source.read_bytes()
     else:
-        files, pems = FILES, {}
+        # The plugin's page file, manifest and texts come from src/idrive every time (make_aa_entry_resources.py), not from
+        # the old build/aa-entry-20261106 folder: changes to the menu (the removed settings page and Decoder button) did
+        # not reach the payload from there. Only libNbtAndroidAuto.so is taken from that folder.
+        resources = REPO / 'build' / 'plugin-resources'
+        subprocess.run([sys.executable, str(REPO / 'src' / 'idrive' / 'make_aa_entry_resources.py'), str(resources)], check=True)
+        files, pems = [], {}
+        for source, name, target, mode in FILES:
+            if name.startswith('plugin/') and Path(name).name != 'libNbtAndroidAuto.so':
+                source = resources / Path(name).name
+            files.append((source, name, target, mode))
         plugin_src = REPO / 'src' / 'idrive' / 'aa_entry_plugin.cpp'
         plugin_bin = ENTRY / 'NbtAndroidAuto' / 'libNbtAndroidAuto.so'
         if plugin_bin.stat().st_mtime < plugin_src.stat().st_mtime:
