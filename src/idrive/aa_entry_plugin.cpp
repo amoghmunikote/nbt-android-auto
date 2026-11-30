@@ -224,13 +224,27 @@ bool onPdc(void*,const bmw::BasicString<unsigned short>& v){
             g_pdcFromAa=false;
             g_pdcOffMs=now_ms();
             unlink(kLeave);
-            // The package file pdc-passive switches the return off: nothing is sent to iDrive after the parking assistant (no MENU,
-            // no hold event); the user goes back through Menu -> Multimedia -> Android Auto. Car 2026-11-30: with the MENU and
-            // the hold after PDC the head unit reset (watchdog error in the stock Connectivity process) 0.1 to 0.5 s after the hold, twice.
-            if(access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/pdc-passive",F_OK)==0)plog("parking assistant off: passive (file pdc-passive), nothing sent",0);
-            else{
+            // Three ways back (car 2026-11-30: MENU and the hold after PDC made the head unit reset, watchdog error in the stock
+            // Connectivity process, 0.1 to 0.5 s after the hold, twice):
+            //   default      like NBT-AAD (Sq00ky): the picture window comes back by itself when the parking assistant ends, as an
+            //                overlay, and nothing is sent to iDrive (no MENU, no hold). The phone gets the screen back (the session
+            //                follows the hidden flag), the controller drives Android Auto again. Whatever iDrive does next with its
+            //                own focus (Checker) still wins: leave the page and the picture goes away.
+            //   pdc-passive  the picture stays hidden, nothing is sent; Menu -> Multimedia -> Android Auto brings it back
+            //   pdc-menu     the old return: MENU for iDrive, then the hold (resets seen on one car)
+            const char* const kDir="/var/opt/hmi/data/rw/NbtAndroidAutoRT/";
+            char f[160];
+            snprintf(f,sizeof(f),"%spdc-menu",kDir);
+            if(access(f,F_OK)==0){
                 g_pdcBack=true;                               // ShowPoll: MENU, then the hold
-                plog("parking assistant off: back to Android Auto",0);
+                plog("parking assistant off: back to Android Auto (file pdc-menu: MENU, then the hold)",0);
+            } else {
+                snprintf(f,sizeof(f),"%spdc-passive",kDir);
+                if(access(f,F_OK)==0)plog("parking assistant off: passive (file pdc-passive), nothing sent",0);
+                else{
+                    unlink(kHidden);                          // the picture window comes back over whatever iDrive shows
+                    plog("parking assistant off: picture back as an overlay, nothing sent to iDrive",0);
+                }
             }
         }
     }

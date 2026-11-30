@@ -4,6 +4,10 @@ Versions are named after the build date of the installer payload.
 
 ## Unreleased (2026-11-29, branch tier1-from-valinet, NOT built or run in a car)
 
+- **Parking assistant: the picture comes back as an overlay (untested):** after the parking assistant ends over Android Auto the
+  picture window is shown again by itself and nothing is sent to iDrive (no MENU, no hold), like NBT-AAD does. The old return
+  (MENU, then the hold) reset the head unit twice in a car; it stays available with the package file `pdc-menu`. `pdc-passive`
+  keeps the picture hidden until Multimedia -> Android Auto is chosen.
 - **Apple CarPlay removed:** `src/carplay/` (`nbt_carplay`), its build steps, the lwIP / Monocypher fetching, the
   one-kind-of-phone-per-boot guard ("Restart the NBT first") and the CarPlay text are gone. Android Auto only. The code
   stays in the git history.
