@@ -8,6 +8,11 @@ Versions are named after the build date of the installer payload.
   picture window is shown again by itself and nothing is sent to iDrive (no MENU, no hold), like NBT-AAD does. The old return
   (MENU, then the hold) reset the head unit twice in a car; it stays available with the package file `pdc-menu`. `pdc-passive`
   keeps the picture hidden until Multimedia -> Android Auto is chosen.
+- **Reversing camera reset (test, package file `bg-focus`, off by default):** with Android Auto running the camera overwrites our
+  video stream in the window server's two-slot table and the head unit resets after the camera (car-docs PDC-CRASH.md). With
+  `bg-focus` the phone is told to pause its video while the picture is hidden (`NBT_AA_BG_FOCUS`, set by `native_service`) and
+  `nbt_decoder` decodes nothing meanwhile and resumes at the next key frame (3 s limit). `boot.sh` now also copies
+  `decoder.30fps` (the opt-out of 60 fps, which had no effect before) and `bg-focus` into the runtime folder. Not car-tested.
 - **Apple CarPlay removed:** `src/carplay/` (`nbt_carplay`), its build steps, the lwIP / Monocypher fetching, the
   one-kind-of-phone-per-boot guard ("Restart the NBT first") and the CarPlay text are gone. Android Auto only. The code
   stays in the git history.

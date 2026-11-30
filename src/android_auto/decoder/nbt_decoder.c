@@ -2073,8 +2073,56 @@ static void to_nv12(const AVFrame* f, struct picture* p)
 
 static void picture_out(const AVFrame* f);
 
+/* Package file bg-focus (see native_service): while the picture is hidden (/fs/ram3/nbt-aa-hidden: the parking assistant, the
+ * reversing camera, another iDrive page) no access unit is decoded or shown, and after the hidden period decoding starts again at
+ * the next key frame (the phone is told to pause the video and sends a fresh key frame when the page is back, NBT_AA_BG_FOCUS).
+ * Why: the reversing camera makes its own video stream, and the window server keeps only two (stream[0], stream[1]): the
+ * placeholder and our stream. The camera overwrites ours, and our decoder went on decoding into a stream the window server no
+ * longer knows; after the camera the head unit reset (watchdog, "WAL_write ERROR: 9 = Bad file descriptor", car 2026-11-30). */
+static int g_quiesce = -1;          /* -1 not read yet */
+static int g_was_hidden;
+static long long g_idr_wait_from;   /* 0, or when the wait for a key frame began */
+
+static int au_has_idr(const uint8_t* d, size_t n)
+{
+    for (size_t i = 0; i + 4 <= n; ++i)
+        if (d[i] == 0 && d[i + 1] == 0 && d[i + 2] == 1 && (d[i + 3] & 0x1f) == 5)
+            return 1;
+    return 0;
+}
+
+/* 1 = this access unit is not decoded */
+static int quiesce_drops(const uint8_t* data, size_t size)
+{
+    if (g_quiesce < 0)
+        g_quiesce = access(RT_DIR "/bg-focus", F_OK) == 0;
+    if (!g_quiesce)
+        return 0;
+    if (access(HIDDEN_FILE, F_OK) == 0) {
+        g_was_hidden = 1;
+        return 1;
+    }
+    if (g_was_hidden) {
+        g_was_hidden = 0;
+        g_idr_wait_from = now_ms();
+        say("decoder: picture back, waiting for a key frame");
+    }
+    if (g_idr_wait_from) {
+        if (!au_has_idr(data, size)) {
+            if (now_ms() - g_idr_wait_from < 3000)
+                return 1;
+            say("decoder: no key frame in 3 s, decoding on");   /* the phone did not send one: a few damaged pictures, no freeze */
+        } else
+            say("decoder: key frame, decoding again after %lld ms", now_ms() - g_idr_wait_from);
+        g_idr_wait_from = 0;
+    }
+    return 0;
+}
+
 static void decode(uint8_t* data, size_t size)
 {
+    if (quiesce_drops(data, size))
+        return;
     if (!g_dec && decoder_open() < 0) {
         say("decoder: FFmpeg H.264 not available");
         g_quit = 1;

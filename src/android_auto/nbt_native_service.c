@@ -890,6 +890,13 @@ int main(int argc, char** argv)
             setenv("NBT_VID_FPS", "60", 1);
         else
             unsetenv("NBT_VID_FPS");
+        /* Package file bg-focus: while the picture is hidden (reversing camera, parking assistant) the phone is told it lost the
+         * screen, pauses its video and sends a key frame when the page is back (NBT_AA_BG_FOCUS in aa_video_capture.cpp);
+         * nbt_decoder then does not decode in the meantime (quiesce_drops). Car 2026-11-30: see car-docs PDC-CRASH.md. */
+        if (access("bg-focus", F_OK) == 0)
+            setenv("NBT_AA_BG_FOCUS", "1", 1);
+        else
+            unsetenv("NBT_AA_BG_FOCUS");
         ndargv[n++] = "./nbt_decoder";
         ndargv[n++] = "--input";
         ndargv[n++] = "annexb.fifo";
