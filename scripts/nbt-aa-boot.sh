@@ -66,8 +66,9 @@ if test -e $P/usb-sound.f6; then touch $R/usb-sound $R/usb-sound.f6; echo 'audio
 if test -e $P/bt-audio; then touch $R/bt-audio; fi
 # decoder.30fps: the phone is asked for 30 pictures a second instead of 60. bg-focus: pause the phone's video while the picture
 # is hidden (reversing camera / parking assistant) and do not decode meanwhile (nbt_decoder reads $P/bg-focus itself).
-rm -f $R/decoder.30fps $R/bg-focus
+rm -f $R/decoder.30fps $R/bg-focus $R/pdc-release
 if test -e $P/decoder.30fps; then touch $R/decoder.30fps; fi
+if test -e $P/pdc-release; then touch $R/pdc-release; echo 'video: pdc-release (our stream is closed during the parking assistant and built again afterwards)'; fi
 if test -e $P/bg-focus; then touch $R/bg-focus; echo 'video: bg-focus (no decoding while the picture is hidden)'; fi
 # COM hard key -> CALL key code to the phone (CarPlay: answer; $P/com-call may hold another key code), off by default
 rm -f $R/com-call

@@ -8,6 +8,12 @@ Versions are named after the build date of the installer payload.
   picture window is shown again by itself and nothing is sent to iDrive (no MENU, no hold), like NBT-AAD does. The old return
   (MENU, then the hold) reset the head unit twice in a car; it stays available with the package file `pdc-menu`. `pdc-passive`
   keeps the picture hidden until Multimedia -> Android Auto is chosen.
+- **Reversing camera reset, attempt 2 (package file `pdc-release`, off by default, not car-tested):** `nbt_decoder` closes its car
+  stream (window, buffers, FFmpeg context, hardware surfaces) as soon as the parking assistant comes up (the plugin's
+  `/fs/ram3/nbt-aa-pdc`), so the camera's stream finds a free slot in the window server's two-stream table, and builds the
+  stream again with the first key frame after PDC (the phone pauses its video meanwhile and sends the key frame, as with
+  `bg-focus`, which `pdc-release` implies). Same idea as NBT-AAD's close-and-rebuild of the decoder context on the EVO. Risk
+  (docs): a second stream in the same boot may get no picture; then Android Auto's picture stays away until a restart.
 - **Reversing camera reset (test, package file `bg-focus`, off by default):** with Android Auto running the camera overwrites our
   video stream in the window server's two-slot table and the head unit resets after the camera (car-docs PDC-CRASH.md). With
   `bg-focus` the phone is told to pause its video while the picture is hidden (`NBT_AA_BG_FOCUS`, set by `native_service`) and

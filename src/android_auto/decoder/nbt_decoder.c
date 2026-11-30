@@ -415,6 +415,12 @@ static volatile int g_sub_live, g_sub_failed;
 
 static pthread_t g_display;
 static int g_display_started;
+/* pdc-release: the display thread leaves the car stream alone while it is closed (under g_box.lock) */
+static volatile int g_pause_req, g_display_parked;
+static int g_quiesce = -1;          /* package file bg-focus: -1 not read yet */
+static int g_pdc_release = -1;      /* package file pdc-release (see pdc_policy) */
+static int g_released;              /* our car stream is closed for the reversing camera */
+static int g_rebuild_idr;           /* after the camera: no decoding until a key frame, no time limit */
 
 /* before the program ends: the display thread stopped, the window hidden, the stream closed */
 static void car_close(void)
@@ -1701,7 +1707,7 @@ static void* display_thread(void* arg)
     for (;;) {
         pthread_mutex_lock(&g_box.lock);
         int repeat = 0;
-        while (!g_box.fresh && !g_quit && !repeat) {
+        while (!g_pause_req && !g_box.fresh && !g_quit && !repeat) {
             if (!have || g_win.shown != 1 || g_opt.repeat_ms <= 0) {
                 pthread_cond_wait(&g_box.posted, &g_box.lock);
                 continue;
@@ -1717,6 +1723,15 @@ static void* display_thread(void* arg)
         if (g_quit) {
             pthread_mutex_unlock(&g_box.lock);
             return 0;
+        }
+        if (g_pause_req) {   /* the stream is being closed for the reversing camera: touch nothing, forget the last picture */
+            have = 0;
+            g_display_parked = 1;
+            while (g_pause_req && !g_quit)
+                pthread_cond_wait(&g_box.posted, &g_box.lock);
+            g_display_parked = 0;
+            pthread_mutex_unlock(&g_box.lock);
+            continue;
         }
         if (!repeat) {
             const int take = g_box.newest;
@@ -1808,8 +1823,114 @@ static int debug_interaction(long long now)
     return on;
 }
 
+/* 1 while the parking assistant is on (the plugin writes the car's PDCStatus into this file) */
+static int pdc_on(void)
+{
+    char text[160] = "";
+    const int fd = open("/fs/ram3/nbt-aa-pdc", O_RDONLY);
+    if (fd < 0)
+        return 0;
+    const ssize_t n = read(fd, text, sizeof(text) - 1);
+    close(fd);
+    text[n > 0 ? n : 0] = 0;
+    return strstr(text, "\"PDCStatus\":1") != 0;
+}
+
+/* pdc-release (car 2026-11-30): the window server keeps two video streams only (stream[0] our placeholder, stream[1] ours); the
+ * reversing camera makes a third, overwrites ours, and after the camera the window server asserts on our window 1024 and the head
+ * unit resets (car-docs PDC-CRASH.md). So our stream is closed when the parking assistant comes up, before the camera can take its
+ * slot, and built again by the first key frame after it (the way NBT-AAD does it on the EVO: close the decoder context, rebuild it,
+ * wait for an IDR). Needs bg-focus behaviour of the phone (native_service sets NBT_AA_BG_FOCUS too): it pauses its video while the
+ * picture is hidden and sends a key frame when the page is back. Main thread only (the decoding thread). */
+static void stream_release_for_camera(void)
+{
+    say("pdc: closing our stream for the camera");
+    if (g_display_started) {
+        pthread_mutex_lock(&g_box.lock);
+        g_pause_req = 1;
+        pthread_cond_broadcast(&g_box.posted);
+        pthread_mutex_unlock(&g_box.lock);
+        for (int i = 0; i < 300 && !g_display_parked && !g_quit; ++i)
+            usleep(10000);
+        if (!g_display_parked)
+            say("pdc: the display thread did not park in 3 s, going on");
+    }
+    if (g_car.ready) {
+        window_set(0);
+        g_win.shown = 0;
+    }
+    g_win.last_picture = 0;   /* hidden until a picture of the new stream */
+    g_win.stale_said = 0;
+    pthread_mutex_lock(&g_box.lock);
+    g_box.fresh = 0;
+    for (int i = 0; i < 3; ++i) {
+        if (g_box.pic[i].hw)
+            av_frame_unref(g_box.pic[i].hw);
+        g_box.pic[i].surface = 0;
+    }
+    pthread_mutex_unlock(&g_box.lock);
+    if (g_dec)
+        avcodec_free_context(&g_dec);   /* the next key frame opens it again and FFmpeg asks for the format again */
+    if (g_frame)
+        av_frame_free(&g_frame);
+    for (int i = 0; i < 3; ++i) {
+        if (g_box.pic[i].hw)
+            av_frame_free(&g_box.pic[i].hw);
+        free(g_box.pic[i].y);
+        free(g_box.pic[i].uv);
+        g_box.pic[i].y = 0;
+        g_box.pic[i].uv = 0;
+    }
+    if (g_hw.ctx)
+        av_freep(&g_hw.ctx);
+    memset(g_hw.surf, 0, sizeof(g_hw.surf));
+    memset(g_hw.table, 0, sizeof(g_hw.table));
+    memset(g_hw.in_use, 0, sizeof(g_hw.in_use));
+    memset(g_hw.bsp, 0, sizeof(g_hw.bsp));
+    g_hw.active = 0;
+    g_hw.pts = 0;
+    g_hw.in_a_row = 0;
+    if (g_car.ready)
+        car_release(1);
+    g_sub.stream = 0;   /* panel_open must run again for the new stream */
+    g_panel.ok = 0;
+    g_sub_mixer = 0;
+    g_sub_live = g_sub_failed = 0;
+    g_released = 1;
+    g_rebuild_idr = 0;
+    pthread_mutex_lock(&g_box.lock);
+    g_pause_req = 0;   /* the display thread goes on; nothing to show until the new stream posts a picture */
+    pthread_cond_broadcast(&g_box.posted);
+    pthread_mutex_unlock(&g_box.lock);
+    say("pdc: our stream is closed, the camera can have its slot");
+}
+
+static void pdc_policy(void)
+{
+    if (g_pdc_release < 0) {
+        g_quiesce = access(RT_DIR "/bg-focus", F_OK) == 0;
+        g_pdc_release = access(RT_DIR "/pdc-release", F_OK) == 0;
+    }
+    if (!g_pdc_release)
+        return;
+    static long long at;
+    const long long now = now_ms();
+    if (now < at)
+        return;
+    at = now + 100;
+    const int on = pdc_on();
+    if (on && !g_released)
+        stream_release_for_camera();
+    else if (!on && g_released) {
+        g_released = 0;
+        g_rebuild_idr = 1;
+        say("pdc: over, waiting for a key frame to build the stream again");
+    }
+}
+
 static void window_policy(void)
 {
+    pdc_policy();
     const long long now = now_ms();
     /* a picture of this session first: the stream still holds the previous session's last one */
     int show = g_win.last_picture && access(HIDDEN_FILE, F_OK) != 0 && session_running(now) && !debug_interaction(now);
@@ -2079,7 +2200,6 @@ static void picture_out(const AVFrame* f);
  * Why: the reversing camera makes its own video stream, and the window server keeps only two (stream[0], stream[1]): the
  * placeholder and our stream. The camera overwrites ours, and our decoder went on decoding into a stream the window server no
  * longer knows; after the camera the head unit reset (watchdog, "WAL_write ERROR: 9 = Bad file descriptor", car 2026-11-30). */
-static int g_quiesce = -1;          /* -1 not read yet */
 static int g_was_hidden;
 static long long g_idr_wait_from;   /* 0, or when the wait for a key frame began */
 
@@ -2094,8 +2214,19 @@ static int au_has_idr(const uint8_t* d, size_t n)
 /* 1 = this access unit is not decoded */
 static int quiesce_drops(const uint8_t* data, size_t size)
 {
-    if (g_quiesce < 0)
+    if (g_quiesce < 0) {
         g_quiesce = access(RT_DIR "/bg-focus", F_OK) == 0;
+        g_pdc_release = access(RT_DIR "/pdc-release", F_OK) == 0;
+    }
+    if (g_released)
+        return 1;   /* the parking assistant / camera is up: our stream is closed, nothing to decode into */
+    if (g_rebuild_idr) {   /* the stream is built again by the first key frame (hw_get_format / the first picture) */
+        if (!au_has_idr(data, size))
+            return 1;
+        g_rebuild_idr = 0;
+        say("decoder: key frame after the camera, building the stream again");
+        return 0;
+    }
     if (!g_quiesce)
         return 0;
     if (access(HIDDEN_FILE, F_OK) == 0) {
