@@ -94,6 +94,9 @@ Parts of this project are taken from or based on NBT-AAD by nanaisu,
 - the Android Auto protocol core (`aa_session`, `sdr_builder`, `audio_acks`, `crash_handler`), which is built from the
   upstream repository at commit `41975f2` plus `scripts/aa_session_overlay.py` and [patches/](patches/) (both are
   modifications of NBT-AAD under the same license) and is contained in the `oneplus_native` binary
+- `src/android_auto/knob/hud/cluster/` (the 6WA cluster / head-up display drawing: terminal call payloads, F15 profile,
+  arrow and roundabout shapes, junction pieces, Mapbox glyphs; `nav_msg.hpp` there is the small extract of upstream's
+  `cluster/nav_msg.hpp` that these files need; the Mapbox glyph tables in `mapbox_glyphs.hpp` are CC0 from Mapbox)
 - the head-unit TLS identity `cert.pem` / `key.pem` / `ca.pem` shipped in the installer payload (the well-known
   Android Auto head-unit test identity, as embedded in upstream `aa_cryptor.cpp`; it is public and not a secret)
 

@@ -69,7 +69,7 @@ echo "== nbt_knob, nbt_hwvideo, nbt_cluster (MOST/DSI)"
 cd $A/knob
 $CXX -Iref nbt_knob.cpp ref/dsi_client.cpp ref/most/client.cpp ref/car/ccs_input.cpp -o $OUT/nbt_knob
 $CXX -Iref nbt_hwvideo.cpp ref/dsi_client.cpp ref/most/client.cpp -o $OUT/nbt_hwvideo
-$CXX -Iref nbt_cluster.cpp ref/dsi_client.cpp ref/most/client.cpp -o $OUT/nbt_cluster -lm
+$CXX -Iref -Ihud nbt_cluster.cpp ref/dsi_client.cpp ref/most/client.cpp -o $OUT/nbt_cluster -lm
 # audioconn for the original NBT (ConnectionMaster FBlock 03 build / remove of connection 0xb8), used by usb-sound
 $CXX -Iref nbt_audioconn.cpp ref/dsi_client.cpp ref/most/client.cpp -o $OUT/audioconn
 
