@@ -70,6 +70,8 @@ bool g_probe = false;                                // --bmp: log every HUDTerm
 // HUD mode (the older "TopFrame 1-3" cluster): instance numbers asked from the cluster by name at start
 struct Hud { bool on; unsigned frame, icon, street, dist, unit; };
 Hud g_h = { false, 0, 0, 0, 0, 0 };
+const unsigned kHudBar = 0x13;                       // factory distance bar (Potentiometer) of the 6WA with HUD (NBT-AAD F15 profile)
+const size_t kHudStreetMax = 24;                     // the HUD shows more of a street than the 6WB cluster (car line of biofotis: 24)
 volatile int g_idState = 0;                          // GetInstanceId answer: 0 waiting, 1 answered, -1 unknown name / error
 volatile unsigned g_idValue = 0;
 void put16(std::vector<uint8_t>& b, int v) { b.push_back((uint8_t)((v >> 8) & 0xff)); b.push_back((uint8_t)(v & 0xff)); }
@@ -357,20 +359,20 @@ bool aaRunning() {
 std::string unitText(int u) {
     switch (u) { case 1: return "m"; case 2: case 3: return "km"; case 4: case 5: return "mi"; case 6: return "ft"; case 7: return "yd"; default: return ""; }
 }
-std::string fitStreet(const std::string& isoIn) {  // the field shows about 15 characters and cuts on the left
+std::string fitStreet(const std::string& isoIn, size_t maxLen = 15) {  // the 6WB field shows about 15 characters and cuts on the left
     std::string iso = isoIn;
     const char* longForms[] = { "stra\xDF" "e", "Stra\xDF" "e", "strasse", "Strasse" };
     for (int i = 0; i < 4; ++i) {                    // "...straße" -> "...str."
         size_t p = iso.find(longForms[i]);
         if (p != std::string::npos) iso.replace(p, strlen(longForms[i]), i % 2 ? "Str." : "str.");
     }
-    if (iso.size() <= 15) return iso;
+    if (iso.size() <= maxLen) return iso;
     if (iso.compare(0, 9, "Richtung ") == 0) iso.erase(0, 9);   // "Richtung Rhönstr." -> "Rhönstr."
-    if (iso.size() <= 15) return iso;
-    size_t cut = iso.rfind(' ', 15);                 // whole words only
-    if (cut == std::string::npos || cut < 6) cut = 14;
+    if (iso.size() <= maxLen) return iso;
+    size_t cut = iso.rfind(' ', maxLen);             // whole words only
+    if (cut == std::string::npos || cut < 6) cut = maxLen - 1;
     std::string r = iso.substr(0, cut);
-    while (!r.empty() && (r[r.size() - 1] == ' ' || r[r.size() - 1] == '-')) r.erase(r.size() - 1);
+    while (!r.empty() && (r[r.size() - 1] == ' ' || r[r.size() - 1] == '-' || r[r.size() - 1] == '/')) r.erase(r.size() - 1);
     return r;
 }
 
@@ -468,19 +470,20 @@ void hudManeuver(int type, bool hasAngle, long long angle) {
         default: hudTurn(0); break;                         // straight, depart, name change, unknown
     }
 }
-struct HudState { bool shown; int drawn; long long angle; std::string street, dist, unit; };
-HudState g_hs = { false, -1000, -999, "\x01", "\x01", "\x01" };
+struct HudState { bool shown; int drawn; long long angle; std::string street, dist, unit; int bar; long long keep; };
+HudState g_hs = { false, -1000, -999, "\x01", "\x01", "\x01", -1, 0 };
 void hudHide() {
     clearInst(g_h.icon); text(g_h.street, ""); text(g_h.dist, ""); text(g_h.unit, "");
-    visible(g_h.icon, false); visible(g_h.dist, false); visible(g_h.unit, false); visible(g_h.frame, false);
-    g_hs.shown = false;
+    visible(g_h.icon, false); visible(g_h.dist, false); visible(g_h.unit, false); visible(kHudBar, false); visible(g_h.frame, false);
+    g_hs.shown = false; g_hs.bar = -1;
 }
 // one pass of the main loop in HUD mode: want = the phone guides and the iDrive navigation does not
 void hudStep(bool want, bool bmw, const Nav& n) {
     if (want && !g_hs.shown) {
         printf("[cluster] HUD show (AA navigation active)\n");
-        visible(g_h.frame, true); visible(g_h.dist, true); visible(g_h.unit, true); visible(g_h.icon, true);
-        g_hs.shown = true; g_hs.drawn = -1000; g_hs.angle = -999; g_hs.street = g_hs.dist = g_hs.unit = "\x01";
+        visible(g_h.frame, true); usleep(80000);                       // the panel first, then the texts (NBT-AAD order)
+        visible(g_h.dist, true); visible(g_h.unit, true); visible(g_h.icon, true);
+        g_hs.shown = true; g_hs.bar = -1; g_hs.keep = nowMs(); g_hs.drawn = -1000; g_hs.angle = -999; g_hs.street = g_hs.dist = g_hs.unit = "\x01";
     }
     if (want && g_hs.shown) {
         const long long ang = n.hasAngle ? n.angle : -999;
@@ -491,7 +494,8 @@ void hudStep(bool want, bool bmw, const Nav& n) {
             hudManeuver(n.type, n.hasAngle, n.angle);
             g_hs.drawn = n.type; g_hs.angle = ang;
         }
-        std::string street = fitStreet(toIso(n.road));
+        if (nowMs() - g_hs.keep > 5000) { visible(g_h.frame, true); g_hs.keep = nowMs(); }   // the panel goes off by itself: put it on again
+        std::string street = fitStreet(toIso(n.road), kHudStreetMax);
         std::string dist = n.distText;
         for (size_t i = 0; i < dist.size(); ++i) if (dist[i] == ',') dist[i] = '.';   // the big font has no comma
         if (dist.size() > 5) dist = dist.substr(0, 5);
@@ -499,6 +503,15 @@ void hudStep(bool want, bool bmw, const Nav& n) {
         if (street != g_hs.street) { text(g_h.street, street); g_hs.street = street; }
         if (dist != g_hs.dist) { text(g_h.dist, dist); g_hs.dist = dist; }
         if (unit != g_hs.unit) { text(g_h.unit, unit); g_hs.unit = unit; }
+        if (n.dist >= 0 && n.dist < kNear) {                                   // distance bar: counts down over the last kNear metres
+            const int v = (int)(n.dist * 255 / kNear);
+            if (g_hs.bar < 0 || abs(v - g_hs.bar) >= 4) {
+                std::vector<uint8_t> b; put16(b, kHudBar); b.push_back(0); b.push_back(0); b.push_back(0); b.push_back((uint8_t)v); b.push_back(2);
+                send(0x227, b);
+                if (g_hs.bar < 0) visible(kHudBar, true);
+                g_hs.bar = v;
+            }
+        } else if (g_hs.bar >= 0) { visible(kHudBar, false); g_hs.bar = -1; }
     }
     if (!want && g_hs.shown) {
         if (!bmw) { printf("[cluster] HUD hide\n"); hudHide(); }

@@ -2,7 +2,9 @@
 
 Versions are named after the build date of the installer payload.
 
-## Unreleased (2026-11-29, branch tier1-from-valinet, NOT built or run in a car)
+## Unreleased
+
+- **HUD mode (`nbt_cluster`): details taken from NBT-AAD's F15 profile and the car line of biofotis, not car-tested.** The panel is put on again every 5 s (it goes off by itself); the panel is switched on first, then (after 80 ms) the texts and the arrow; street names get 24 characters instead of 15 (and never end in `/`); the factory distance bar (`0x13`) counts down over the last 1000 m. The arrow drawing, its box (x 22..95, y 24..76) and colour 15 are unchanged. (2026-11-29, branch tier1-from-valinet, NOT built or run in a car)
 
 - **Parking assistant: the picture comes back as an overlay (untested):** after the parking assistant ends over Android Auto the
   picture window is shown again by itself and nothing is sent to iDrive (no MENU, no hold), like NBT-AAD does. The old return
