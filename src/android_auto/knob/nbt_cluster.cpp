@@ -1,7 +1,7 @@
 // nbt_cluster - Android Auto turn-by-turn in the 6WB instrument cluster (version 2, 2026-11-08).
 //
 // The cluster draws the navigation graphics itself: the NBT remote-controls a graphics terminal in it over MOST
-// (device 0x0101, FBlock 0x82 "HUDTerminal", inst 00; see docs/CLUSTER-HUDTERMINAL.md). Car-verified commands
+// (device 0x0101, FBlock 0x82 "HUDTerminal", inst 00; see car-docs/nbt-android-auto/CLUSTER-HUDTERMINAL.md). Car-verified commands
 // (OpType 6 StartResultAck, tx 4, payload = instance u16 + parameters):
 //   204 [inst][0|1]                  visibility (0x17 = whole guidance area)
 //   210 [inst][01 ISO-8859-15 text 00]  text: 0x1A street (top line, right-aligned, ~15 chars), 0x1B distance (big,

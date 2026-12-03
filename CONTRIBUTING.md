@@ -16,9 +16,9 @@ Questions or suggestions that do not fit an issue: **androidauto.nbt@proton.me**
 
 1. **Android Auto audio on more cars.** Media sound through the car speakers and the "iPod over Bluetooth" mode work in
    the developer's car (see CHANGELOG, unreleased). Open: navigation prompts, connecting without the Bluetooth
-   reconnect, tests on other cars. Background: [docs/AA-AUDIO-PLAN.md](docs/AA-AUDIO-PLAN.md) and the handoffs of
-   2026-11-12 and 2026-11-24 in `docs/history/`.
-2. **Build automation.** `scripts/build_all.py` builds everything in the VM (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md));
+   reconnect, tests on other cars. Background: [AA-AUDIO-PLAN.md](https://github.com/amoghmunikote/car-docs/blob/main/nbt-android-auto/AA-AUDIO-PLAN.md) and the dated
+   notes in the [car-docs history](https://github.com/amoghmunikote/car-docs/tree/main/nbt-android-auto/history).
+2. **Build automation.** `scripts/build_all.py` builds everything in the VM (see [DEVELOPMENT.md](https://github.com/amoghmunikote/car-docs/blob/main/nbt-android-auto/DEVELOPMENT.md));
    a GitHub Actions job that at least builds the installer from a release payload would still help.
 3. **Other cars and NBT software levels**, and possibly NBT Evo (different DSI library).
 4. **Latency**: the Cinemo HTTP buffer adds controller delay. Hardware decoding (`-wd 1`) was tried and made it worse
@@ -31,9 +31,9 @@ Questions or suggestions that do not fit an issue: **androidauto.nbt@proton.me**
 - Get an overview first: [src/README.md](src/README.md) shows which source file becomes which program on the head unit.
 
 - To build anything for the head unit you need **QNX 6.5.0** in a VM. You can download it from QNX; the setup (video
-  walkthrough and a BIOS date tip) is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#setting-up-qnx-650).
+  walkthrough and a BIOS date tip) is in [DEVELOPMENT.md](https://github.com/amoghmunikote/car-docs/blob/main/nbt-android-auto/DEVELOPMENT.md#setting-up-qnx-650).
 
-- Read the safety rules in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#safety-rules-learned-the-hard-way). Some
+- Read the safety rules in [DEVELOPMENT.md](https://github.com/amoghmunikote/car-docs/blob/main/nbt-android-auto/DEVELOPMENT.md#safety-rules-learned-the-hard-way). Some
   experiments restart the head unit; a few rules keep the car usable.
 - For larger changes, open an issue first so we can agree on the approach.
 

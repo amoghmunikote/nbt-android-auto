@@ -25,7 +25,7 @@ foreach ($k in $files.Keys) {
 & $py $req "cat > $T/video_runner && chmod 700 $T/video_runner" --input-file (Join-Path $root 'build\native-video-test-20261106\video_runner') --timeout 60 | Out-Null
 foreach ($k in 1..6) { & $py $req "cat > $T/beep$k.wav" --input-file (Join-Path $root "build\audio-test-20261107\beep$k.wav") --timeout 60 | Out-Null }
 & $py $req "cp /opt/mm/bin/NmeCmdLine /opt/mm/lib/cinemo/cinemo_classes.xml /opt/mm/lib/cinemo/cinemo_links.xml $T/ && chmod 700 $T/NmeCmdLine" --timeout 30 | Out-Null
-# size check on the car (the car has no sha256 tool; sizes plus the SHA256 list in docs/STATUS-2026-11-06.md)
+# size check on the car (the car has no sha256 tool; sizes plus the SHA256 list in car-docs/nbt-android-auto/history/STATUS-2026-11-06.md)
 & $py $req "ls -l $T" --timeout 20
 Write-Host 'Expected sizes:'
 foreach ($k in $files.Keys) { Write-Host ("  {0,-22} {1}" -f $files[$k], (Get-Item (Join-Path $src $k)).Length) }

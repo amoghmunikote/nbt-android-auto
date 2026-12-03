@@ -2,7 +2,7 @@
 //
 // NBT-AAD's BrowserAudio (oneplus_native, browser audio mode) runs `audioconn -b 0x<conn>` when Android Auto starts
 // playing and `audioconn -r 0x<conn>` after silence; exit status 0 = granted. On NBT Evo audioconn is a stock program.
-// Here the same request is sent the way HmiMain3D itself sends it (offline analysis 2026-11-15, docs/AA-AUDIO-PLAN.md):
+// Here the same request is sent the way HmiMain3D itself sends it (offline analysis 2026-11-15, car-docs/nbt-android-auto/AA-AUDIO-PLAN.md):
 //
 //   ConnectionMaster FBlock 0x03 (address and instance from the DSYSMOSTServer registry)
 //     Fkt 0x053 BuildHighSyncConnection   OpType 0x6 StartResultAck   payload big-endian { u16 SenderHandle, u16 ConnID }

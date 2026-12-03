@@ -4,7 +4,7 @@
 // BrowserAudio (upstream milestone-7/src/audio/browser_audio.*) takes the phone's media (ch 9), guidance (ch 8) and
 // system-audio (ch 16) PCM, mixes it and plays it through the car's browser audio front end
 // (/opt/mm/lib/libasound/libasound.so -> dev-libasound -> A2I input_stereo_3). Plan and open points:
-// docs/AA-AUDIO-PLAN.md.
+// car-docs/nbt-android-auto/AA-AUDIO-PLAN.md.
 //
 // Routing (making the car actually play input_stereo_3): BrowserAudio asks for ConnectionMaster connection
 // NBT_BROWSER_CONN (0xb8) through an `audioconn`-compatible program (NBT_AUDIOCONN). The original NBT has no audioconn:

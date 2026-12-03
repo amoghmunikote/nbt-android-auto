@@ -1,7 +1,7 @@
 # Source map
 
 What runs on the head unit, which source files it is built from, and how the parts talk to each other. Build commands
-and the QNX setup are in [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md). Old experiments are in
+and the QNX setup are in [DEVELOPMENT.md](https://github.com/amoghmunikote/car-docs/blob/main/nbt-android-auto/DEVELOPMENT.md). Old experiments are in
 [experiments/](../experiments/), not here.
 
 ## The processes on the NBT
@@ -38,7 +38,7 @@ Runtime directory: `/fs/ram3/nbt-aa-native` (RAM). Installed package: `/var/opt/
 |---|---|---|
 | `native_service` | `android_auto/nbt_native_service.c` | Start here: the file header explains the whole session flow and the mode files. |
 | `oneplus_native` | `android_auto/oneplus_aoa.c` (main, USB/AOA), `android_auto/tls_usb_probe.cpp` (TLS over USB), `android_auto/aa_video_capture.cpp` (session glue: video queue, controller input, navigation), `android_auto/aa_cryptor_mbedtls.cpp` + the NBT-AAD core | Built with `-DNBT_AA_TLS_HANDSHAKE -DNBT_AA_CAPTURE`. |
-| `nbt_decoder` | `android_auto/decoder/nbt_decoder.c`, `decoder/nbt_hwdec.h`, FFmpeg 2.8.22 | GPLv3, from valinet's fork. Background: [docs/DECODER.md](../docs/DECODER.md). |
+| `nbt_decoder` | `android_auto/decoder/nbt_decoder.c`, `decoder/nbt_hwdec.h`, FFmpeg 2.8.22 | GPLv3, from valinet's fork. Background: [DECODER.md](https://github.com/amoghmunikote/car-docs/blob/main/nbt-android-auto/DECODER.md). |
 | `nbt_reset` | `idrive/reboot/nbt_reset.c` | GPLv3, from valinet's fork. [idrive/reboot/README.md](idrive/reboot/README.md). |
 | `fifo_http` | `android_auto/nbt_fifo_http.c` | Stock player path only (`decoder.off`). |
 | `decode_runner` | `android_auto/nbt_decode_runner.c` | Stock player path only. Explains the NmeCmdLine options and why decoding stays in software there. |
@@ -49,12 +49,11 @@ Runtime directory: `/fs/ram3/nbt-aa-native` (RAM). Installed package: `/var/opt/
 | `nbt_ipod_tap` | `android_auto/nbt_ipod_tap.c` | Filter in front of `/fs/avrcp0` (iPod mode). |
 | `nbt_aa_ipod` | `android_auto/nbt_aa_ipod.c` | Takes `/fs/btipod`: track info and skip keys (iPod mode). |
 | `nbt_bt_inject` | `android_auto/nbt_bt_inject.c` | Older alternative: titles on the phone's normal Bluetooth entry (when the iPod mode is off). |
-| `nbt_hwvideo` | `android_auto/knob/nbt_hwvideo.cpp` + `knob/ref/` | Stock player path only. Background: [docs/HW-VIDEO-PATH.md](../docs/HW-VIDEO-PATH.md). |
-| `nbt_cluster` | `android_auto/knob/nbt_cluster.cpp` + `knob/ref/` | Background: [docs/CLUSTER-HUDTERMINAL.md](../docs/CLUSTER-HUDTERMINAL.md). |
+| `nbt_hwvideo` | `android_auto/knob/nbt_hwvideo.cpp` + `knob/ref/` | Stock player path only. Background: [HW-VIDEO-PATH.md](https://github.com/amoghmunikote/car-docs/blob/main/nbt-android-auto/HW-VIDEO-PATH.md). |
+| `nbt_cluster` | `android_auto/knob/nbt_cluster.cpp` + `knob/ref/` | Background: [CLUSTER-HUDTERMINAL.md](https://github.com/amoghmunikote/car-docs/blob/main/nbt-android-auto/CLUSTER-HUDTERMINAL.md). |
 | `libNbtAndroidAuto.so` | `idrive/aa_entry_plugin.cpp`, `idrive/nbt_image_abi.hpp`, `idrive/NbtAndroidAuto.xml`, `idrive/NbtAndroidAuto.manifest`, `idrive/make_aa_entry_resources.py` | Links against two libraries from the head unit (see DEVELOPMENT.md). |
 
-How the sound and the iPod mode were found out: [docs/history/HANDOFF-2026-11-12-AUDIO-STABILITY.md](../docs/history/HANDOFF-2026-11-12-AUDIO-STABILITY.md)
-and [docs/history/HANDOFF-2026-11-24-IPOD-OVER-BLUETOOTH.md](../docs/history/HANDOFF-2026-11-24-IPOD-OVER-BLUETOOTH.md).
+How the sound and the iPod mode were found out: [car-docs](https://github.com/amoghmunikote/car-docs/tree/main/nbt-android-auto/), especially SOUND-WITHOUT-BLUETOOTH.md and AA-AUDIO-PLAN.md.
 
 `android_auto/knob/ref/` is the MOST/DSI client and iDrive controller decoder from NBT-AAD (PolyForm Noncommercial,
 notices kept in every file), adapted to this NBT.

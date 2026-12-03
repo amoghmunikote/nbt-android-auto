@@ -23,7 +23,7 @@ decoding and the head unit reset are his work, see [Credits](#credits).
 - **Sharp picture**: 1280x480, every display pixel is a phone pixel, decoded by the **car's own H.264 decoder**
   (hardware decoding is always on; `nbt_decoder` falls back to the CPU by itself if the car refuses it). The phone is
   asked for **60 pictures a second** by default; the file `decoder.30fps` in the package goes back to 30. There is no
-  automatic drop to 30: when the decoder falls behind it drops pictures. Details: [docs/DECODER.md](docs/DECODER.md).
+  automatic drop to 30: when the decoder falls behind it drops pictures. Details: [DECODER.md](https://github.com/amoghmunikote/car-docs/blob/main/nbt-android-auto/DECODER.md).
 - **iDrive controller**: turn = rotate, tilt = D-pad, press = OK, BACK = back. MENU / MEDIA / NAV / COM / OPTION are
   handled by the car itself and leave the phone's picture, which keeps running in the background.
 - **BMW exit icon to the iDrive main menu** (new, not car-tested): the "exit to car" icon on Android Auto's home screen
@@ -59,8 +59,6 @@ decoding and the head unit reset are his work, see [Credits](#credits).
 
 The phone's sound does not need an AUX cable or the phone's own Bluetooth music entry. It plays through an Apple
 entry that this project adds under Multimedia, so iDrive shows what is playing and the skip keys work:
-
-![Title, artist, album, cover and skip keys in iDrive](docs/images/now-playing-title-cover.jpg)
 
 **Plug the phone in by USB and connect it by Bluetooth.** Since 2026.11.26 the order does not matter:
 Bluetooth may already be connected when the cable is plugged in, the session's sound then comes by itself, and after
@@ -166,10 +164,10 @@ nbt_cluster ── navigation state from the phone ──▶ instrument cluster 
 NbtAndroidAuto (HMI plugin) ── menu entry, status page, buttons, autostart via boot.sh
 ```
 
-More: [docs/DECODER.md](docs/DECODER.md),
-[docs/HW-VIDEO-PATH.md](docs/HW-VIDEO-PATH.md) (the stock player path of earlier versions),
-[docs/CLUSTER-HUDTERMINAL.md](docs/CLUSTER-HUDTERMINAL.md), [docs/ANDROID-AUTO.md](docs/ANDROID-AUTO.md). Older experiments (PNG pipeline, WAL sprites, first hello-world plugin)
-are kept in [docs/history/](docs/history/) for reference.
+More: [DECODER.md](https://github.com/amoghmunikote/car-docs/blob/main/nbt-android-auto/DECODER.md),
+[HW-VIDEO-PATH.md](https://github.com/amoghmunikote/car-docs/blob/main/nbt-android-auto/HW-VIDEO-PATH.md) (the stock player path of earlier versions),
+[CLUSTER-HUDTERMINAL.md](https://github.com/amoghmunikote/car-docs/blob/main/nbt-android-auto/CLUSTER-HUDTERMINAL.md), [ANDROID-AUTO.md](https://github.com/amoghmunikote/car-docs/blob/main/nbt-android-auto/ANDROID-AUTO.md). Older experiments (PNG pipeline, WAL sprites, first hello-world plugin)
+are kept in [experiments/](experiments/); the development log is in [car-docs history](https://github.com/amoghmunikote/car-docs/tree/main/nbt-android-auto/history).
 
 ## Repository layout
 
@@ -183,7 +181,7 @@ are kept in [docs/history/](docs/history/) for reference.
 | `scripts/` | Build, test and diagnostic scripts (VM and car) |
 | `tools/` | SSH session helper for development on the car |
 | `patches/` | Small patches to the upstream NBT-AAD core |
-| `docs/` | Technical documentation; `docs/history/` = development log |
+| (`car-docs` repo) | Technical documentation and development log, kept in a separate repository: <https://github.com/amoghmunikote/car-docs/tree/main/nbt-android-auto/> |
 | `experiments/` | Past experiments, not part of the product (some crashed the head unit), kept for reference |
 
 **Where to start reading the code:** [src/README.md](src/README.md) maps every program on the head unit to its source
@@ -194,7 +192,7 @@ files and shows how they work together.
 Help is very welcome, especially for **sound on more phones and cars, navigation prompts** and other NBT software
 levels. Everything can be
 built from this repository with one command in a QNX 6.5.0 VM (`scripts/build_all.py`). Start with
-[CONTRIBUTING.md](CONTRIBUTING.md) and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) and [DEVELOPMENT.md](https://github.com/amoghmunikote/car-docs/blob/main/nbt-android-auto/DEVELOPMENT.md).
 
 ## Support and contact
 

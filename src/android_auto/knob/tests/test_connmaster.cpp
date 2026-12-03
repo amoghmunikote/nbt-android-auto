@@ -1,7 +1,7 @@
 // Host test for most/connmaster.hpp: the exact MOST frames nbt_audioconn sends to the HU_NBT ConnectionMaster.
 // Build and run on any host (no QNX, no car):
 //   cd src/android_auto/knob && c++ -std=c++11 -Iref tests/test_connmaster.cpp -o test_connmaster && ./test_connmaster
-// Expected values come from the HmiMain3D analysis (docs/AA-AUDIO-PLAN.md): FBlock 03, Fkt 053/054, OpType 6,
+// Expected values come from the HmiMain3D analysis (car-docs/nbt-android-auto/AA-AUDIO-PLAN.md): FBlock 03, Fkt 053/054, OpType 6,
 // big-endian payload { u16 handle, u16 connId }.
 #include "most/connmaster.hpp"
 #include <stdio.h>
