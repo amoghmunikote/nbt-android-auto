@@ -410,7 +410,7 @@ static void car_release(int streamed)
     say("video: stream closed (stream 0x%08x, buffers 0x%08x, close 0x%08x)", r1, r2, r3);
 }
 
-/* the trip computer box is in the stream's mixer (panel code), and a VideoRenderFrame failed while it was */
+/* the subpicture (volume popup, counter) is in the stream's mixer, and a VideoRenderFrame failed while it was */
 static volatile int g_sub_live, g_sub_failed;
 
 static pthread_t g_display;
@@ -519,7 +519,7 @@ static void car_present(const struct picture* p, int repeat)
 }
 
 
-/* ---- trip computer box (2026-11-23; shown per "Show info overlay" in iDrive) ----
+/* ---- the subpicture: volume popup and frame-rate counter (it first carried the trip computer box, 2026-11-23) ----
  * User: instead of iDrive's split screen, a box over Android Auto at x 880, y 100, 380 x 136 with the trip computer (20 px from the right edge, icons before the values).
  * Car 2026-11-23, a stream of its own for the box: (1) in this process it took over Android Auto's window (only its
  * top-left 280 x 100 was left, as the reference decoder's 64x64 stream created first was taken over by the real one);
@@ -546,423 +546,18 @@ static void car_present(const struct picture* p, int repeat)
  * per upload) with the box in it and the rest transparent; uploaded only when the box's picture changed (at most once
  * a second; the video itself is 0.9 MB per picture on the CPU path). It shows and hides with Android Auto's window by
  * itself, and also with hardware decoding. No box if the buffers are not the window's size (it would be scaled).
- * Position in the window: decoder.panelx / decoder.panely (default 875 + 384 - the box's width / 96).
- * Data: /fs/ram3/nbt-aa-tripkombi (nbt_knob, from the cluster: trip start, duration, distance, averages) and
- * /fs/ram3/nbt-aa-trip (HMI plugin, CDS: range, tank, temperatures, instantaneous consumption, averages as fallback).
- *   12:04        44 min        30 km
- *   7.4 L/100km           42.1 km/h
- *   833 km        52 L        0.7 L/h (stationary) / 6.3 L/100km (moving)
- *   11.5°C    E 80°    O 73°    B 85%
- * White text on a translucent black background. Shown while Android Auto's window is shown full width and
- * /fs/ram3/nbt-aa-panel-off does not exist ("Show info overlay" in iDrive). */
-#define PANEL_OFF_FILE "/fs/ram3/nbt-aa-panel-off"
-#define TRIP_KOMBI_FILE "/fs/ram3/nbt-aa-tripkombi"
-#define TRIP_CDS_FILE "/fs/ram3/nbt-aa-trip"
-/* user 2026-11-23: icons before the values, 22 px font, 4 px between lines (380 x 136, x 880, 20 px from the right edge, 12 px inner padding); at y 100, corners rounded like Android Auto's (radius 12), 20 px font
- * at full precision ("-12.5°C  E 105°  O 120°  B 100%" and "1036 km  57 L  112.5 L/100km" fit), inner padding 16 px
- * left / right and 8 px top / bottom: 356 x 112 */
-enum { PANEL_PAD_X = 12, PANEL_PAD_Y = 8 };
-enum { PANEL_LINE = PANEL_FONT_HEIGHT + 4 };   /* line pitch: 31 px at 22 px */
-enum { PANEL_X = 875, PANEL_Y = 96, PANEL_W = 384, PANEL_H = 2 * 8 + 4 * PANEL_LINE + PANEL_FONT_HEIGHT, PANEL_BG = 24, PANEL_FG = 235, PANEL_RADIUS = 16 };
-/* small box (user 2026-11-23): "Widget size" in iDrive's Android Auto page, decoder.panelsize in RT_DIR (read when
- * the session starts): "full" = the full box; none (the default) or "small" = a third narrower (256 px, the right edge where the full box's
- * is, so x 1003), two pages of a title and four lines ("Trip": start, duration, distance, average consumption, average
- * speed; "Car": range, tank, instantaneous consumption, temperatures, battery), as tall as the full box,
- * page 2 while /fs/ram3/nbt-aa-panel-page2 exists (long NAV in nbt_knob cycled them until 2026-11-28); "trip" / "car" =
- * the same box with only that page. At the end of the title: the short-term average speed while it runs,
- * else (two pages only) two dots for the page (as Android Auto shows pages: top right, same size, the current one
- * white, the other grey). */
-#define PANEL_PAGE2_FILE "/fs/ram3/nbt-aa-panel-page2"
-enum { PANEL_PAGED_W = 256, PANEL_PAGED_H = PANEL_H, PANEL_H_MAX = PANEL_H };
+ * (The trip computer box that shared this code was removed on 2026-12-02; the volume popup and the frame-rate counter stay.) */
+/* the window's width the overlays need (the volume popup is centred, the counter sits at the left): not in iDrive's split screen */
+enum { PANEL_X = 875, PANEL_W = 384, PANEL_RADIUS = 16 };
 
 static struct {
-    int ok, have;
-    volatile int shown;
-    int w, h, paged, pages, page;          /* size (PANEL_W x PANEL_H, or small), pages 1 or 2, page 1 or 2 */
-    uint8_t draw[PANEL_W * PANEL_H_MAX];   /* coverage over PANEL_BG, rows of w */
+    int ok;
     long long text_at;
 } g_panel;
 
-/* our own icons (scripts/gen_panel_font.py), characters 1..12 in the strings */
-#define I_CLOCK "\x01"
-#define I_STOPWATCH "\x02"
-#define I_ROAD "\x03"
-#define I_PUMP "\x04"
-#define I_GAUGE "\x05"
-#define I_RANGE "\x06"
-#define I_CAN "\x07"
-#define I_DROP "\x08"
-#define I_THERMO "\x09"
-#define I_COOLANT "\x0a"
-#define I_OIL "\x0b"
-#define I_BATTERY "\x0c"
 static int panel_glyph(unsigned char c)
 {
     return c >= 32 && c <= 126 ? c - 32 : c == 0xb0 ? 95 : c >= 1 && c <= 12 ? 95 + c : '?' - 32;
-}
-
-static int panel_width(const char* t)
-{
-    int w = 0;
-    for (; *t; ++t)
-        w += panel_glyphs[panel_glyph((unsigned char)*t)].advance;
-    return w;
-}
-
-/* align: 0 left at x, 1 centred on x, 2 right at x */
-static void panel_text_at(const char* t, int x, int top, int align)
-{
-    x -= align == 1 ? panel_width(t) / 2 : align == 2 ? panel_width(t) : 0;
-    for (; *t; ++t) {
-        const int g = panel_glyph((unsigned char)*t);
-        const unsigned char* bits = panel_bits + panel_glyphs[g].offset;
-        const int gw = panel_glyphs[g].width, gx = x + panel_glyphs[g].left;
-        for (int row = 0; row < PANEL_FONT_HEIGHT; ++row) {
-            const int y = top + row;
-            if (y < 0 || y >= g_panel.h)
-                continue;
-            for (int col = 0; col < gw; ++col) {
-                const int px = gx + col;
-                const unsigned a = bits[row * gw + col];
-                if (px < 0 || px >= g_panel.w || !a)
-                    continue;
-                uint8_t* d = &g_panel.draw[y * g_panel.w + px];
-                const unsigned v = PANEL_BG + (PANEL_FG - PANEL_BG) * a / 255;
-                if (v > *d)
-                    *d = (uint8_t)v;
-            }
-        }
-        x += panel_glyphs[g].advance;
-    }
-}
-
-static int panel_read(const char* path, char* buf, size_t size)
-{
-    buf[0] = 0;
-    const int fd = open(path, O_RDONLY);
-    if (fd < 0)
-        return 0;
-    const ssize_t n = read(fd, buf, size - 1);
-    close(fd);
-    buf[n > 0 ? n : 0] = 0;
-    return n > 0;
-}
-
-/* "key=value" line of nbt_knob's file */
-static int kombi_value(const char* text, const char* key, int* out)
-{
-    char k[24];
-    snprintf(k, sizeof(k), "%s=", key);
-    for (const char* p = text; (p = strstr(p, k)); ++p)
-        if (p == text || p[-1] == '\n')
-            return sscanf(p + strlen(k), "%d", out) == 1 && *out >= 0;
-    return 0;
-}
-
-/* a number after "key": on the CDS line that starts with name */
-static int cds_value(const char* text, const char* name, const char* key, double* out)
-{
-    const size_t n = strlen(name);
-    for (const char* line = text; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : 0) {
-        if (strncmp(line, name, n) || line[n] != ' ')
-            continue;
-        const char* end = strchr(line, '\n');
-        char k[40];
-        snprintf(k, sizeof(k), "\"%s\":", key);
-        const char* p = strstr(line, k);
-        if (!p || (end && p > end))
-            return 0;
-        return sscanf(p + strlen(k), "%lf", out) == 1;
-    }
-    return 0;
-}
-
-/* a filled circle (4 x 4 samples per pixel) in the drawing, level = brightness in percent of the text's */
-static void panel_dot(double cx, double cy, double r, int level)
-{
-    for (int y = (int)(cy - r) - 1; y <= (int)(cy + r) + 1; ++y)
-        for (int x = (int)(cx - r) - 1; x <= (int)(cx + r) + 1; ++x) {
-            if (y < 0 || y >= g_panel.h || x < 0 || x >= g_panel.w)
-                continue;
-            int in = 0;
-            for (int sy = 0; sy < 4; ++sy)
-                for (int sx = 0; sx < 4; ++sx) {
-                    const double dx = x + (sx + 0.5) / 4 - cx, dy = y + (sy + 0.5) / 4 - cy;
-                    in += dx * dx + dy * dy <= r * r;
-                }
-            const unsigned v = PANEL_BG + (PANEL_FG - PANEL_BG) * level / 100 * in / 16;
-            uint8_t* d = &g_panel.draw[y * g_panel.w + x];
-            if (v > *d)
-                *d = (uint8_t)v;
-        }
-}
-
-/* paged box: the page's four lines (two values: one left, one right).
- * v = start, duration, distance, average consumption, average speed, range, tank, instantaneous consumption, outside,
- * coolant, oil, battery */
-static void panel_pages(char v[12][40], const int top[4], int L, int R)
-{
-    static const signed char page[2][4][2] = {
-        {{0, 1}, {2, -1}, {3, -1}, {4, -1}},    /* Trip */
-        {{5, 6}, {7, -1}, {8, 11}, {9, 10}},    /* Car */
-    };
-    const int p = g_panel.page == 2;
-    for (int line = 0; line < 4; ++line) {
-        panel_text_at(v[(int)page[p][line][0]], R, top[line], 0);
-        if (page[p][line][1] >= 0)
-            panel_text_at(v[(int)page[p][line][1]], L, top[line], 2);
-    }
-}
-
-static void panel_compose(void)
-{
-    char kombi[256], cds[1200];
-    const int have_kombi = panel_read(TRIP_KOMBI_FILE, kombi, sizeof(kombi));
-    const int have_cds = panel_read(TRIP_CDS_FILE, cds, sizeof(cds));
-    if (!have_kombi && !have_cds)
-        return;
-    char a[40], b[40], c[40];
-    char pg[12][40];   /* paged box: the values, in the order they appear on the pages */
-    const int paged = g_panel.paged;
-    int v, w;
-    double x;
-    memset(g_panel.draw, PANEL_BG, sizeof(g_panel.draw));
-    const int L = g_panel.w - PANEL_PAD_X, M = g_panel.w / 2, R = PANEL_PAD_X;
-    /* title line (user 2026-11-23): "Trip computer" and a rule from after it to the right padding, 2 px, at the height
-     * of the lower-case letters' middle, a little dimmer than the text; the four value lines below it */
-    {
-        /* short-term average speed (user 2026-11-23): a long roller push (nbt_knob) creates /fs/ram3/nbt-aa-avgspeed
-         * with its start time and removes it on the next one. From a new start on, driving.speedActual (CDS, km/h) is
-         * integrated over time once a second (standing time counts, as in the trip computer's average) and shown at
-         * the end of the title line, the rule ending before it. */
-        char avg[40] = "";
-        {
-            static char started[32];
-            static double km, secs;
-            static long long last;
-            char mark[32];
-            if (panel_read("/fs/ram3/nbt-aa-avgspeed", mark, sizeof(mark))) {
-                const long long now = now_ms();
-                double speed;
-                if (strcmp(mark, started)) {   /* a new start */
-                    snprintf(started, sizeof(started), "%s", mark);
-                    km = secs = 0;
-                } else if (now - last > 0 && now - last < 5000) {
-                    const double dt = (now - last) / 1000.0;
-                    secs += dt;
-                    if (cds_value(cds, "driving.speedActual", "speedActual", &speed) && speed > 0)
-                        km += speed * dt / 3600.0;
-                }
-                last = now;
-                if (secs >= 1)
-                    snprintf(avg, sizeof(avg), I_GAUGE "%.1f km/h", km / secs * 3600.0);
-                else
-                    strcpy(avg, I_GAUGE "-- km/h");
-            } else
-                started[0] = 0;
-        }
-        const char* const title = !paged ? "Trip computer" : g_panel.page == 2 ? "Car" : "Trip";
-        panel_text_at(title, R, PANEL_PAD_Y, 0);
-        if (avg[0])
-            panel_text_at(avg, L, PANEL_PAD_Y, 2);
-        const int x0 = R + panel_width(title) + 10, y = PANEL_PAD_Y + PANEL_FONT_ASCENT - 7;
-        int x1 = avg[0] ? L - panel_width(avg) - 10 : L;
-        if (paged && g_panel.pages == 2 && !avg[0]) {   /* the page dots, right-aligned, centred on the rule */
-            panel_dot(L - 4 - 16, y + 1, 4, g_panel.page == 2 ? 50 : 100);
-            panel_dot(L - 4, y + 1, 4, g_panel.page == 2 ? 100 : 50);
-            x1 = L - 24 - 10;
-        }
-        for (int row = y; row < y + 2; ++row)
-            for (int col = x0; col < x1; ++col)
-                g_panel.draw[row * g_panel.w + col] = (uint8_t)(PANEL_BG + (PANEL_FG - PANEL_BG) * 6 / 10);
-    }
-    const int top[4] = {PANEL_PAD_Y + PANEL_LINE, PANEL_PAD_Y + 2 * PANEL_LINE, PANEL_PAD_Y + 3 * PANEL_LINE,
-                        PANEL_PAD_Y + 4 * PANEL_LINE};
-    /* 1: trip start, duration, distance (cluster) */
-    if (strstr(kombi, "start=") && sscanf(strstr(kombi, "start=") + 6, "%d:%d", &v, &w) == 2 && v >= 0)
-        snprintf(a, sizeof(a), I_CLOCK "%d:%02d", v, w);
-    else
-        strcpy(a, I_CLOCK "--:--");
-    int hours = 0, minutes;
-    kombi_value(kombi, "hours", &hours);
-    if (kombi_value(kombi, "minutes", &minutes) && hours > 0)
-        snprintf(b, sizeof(b), I_STOPWATCH "%d:%02d h", hours, minutes);
-    else if (kombi_value(kombi, "minutes", &minutes))
-        snprintf(b, sizeof(b), I_STOPWATCH "%d min", minutes);
-    else
-        strcpy(b, I_STOPWATCH "-- min");
-    if (kombi_value(kombi, "km", &v))
-        snprintf(c, sizeof(c), I_ROAD "%d km", v);
-    else
-        strcpy(c, I_ROAD "-- km");
-    if (paged) {
-        strcpy(pg[0], a);
-        strcpy(pg[1], b);
-        strcpy(pg[2], c);
-    } else {
-        panel_text_at(a, R, top[0], 0);
-        panel_text_at(b, M, top[0], 1);
-        panel_text_at(c, L, top[0], 2);
-    }
-    /* 2: average consumption and speed (cluster, x0.1; CDS averageConsumption2 / averageSpeed2 otherwise) */
-    if (kombi_value(kombi, "cons", &v) && v < 4095)
-        snprintf(a, sizeof(a), I_PUMP "%d.%d L/100km", v / 10, v % 10);
-    else if (cds_value(cds, "driving.averageConsumption", "averageConsumption2", &x))
-        snprintf(a, sizeof(a), I_PUMP "%.1f L/100km", x);
-    else
-        strcpy(a, I_PUMP "-- L/100km");
-    if (kombi_value(kombi, "speed", &v) && v < 4095)
-        snprintf(b, sizeof(b), I_GAUGE "%d.%d km/h", v / 10, v % 10);
-    else if (cds_value(cds, "driving.averageSpeed", "averageSpeed2", &x))
-        snprintf(b, sizeof(b), I_GAUGE "%.1f km/h", x);
-    else
-        strcpy(b, I_GAUGE "-- km/h");
-    if (paged) {
-        strcpy(pg[3], a);
-        strcpy(pg[4], b);
-    } else {
-        panel_text_at(a, R, top[1], 0);
-        panel_text_at(b, L, top[1], 2);
-    }
-    /* 3: range, tank, instantaneous consumption. CDS engine.consumption is a counter, not a rate (car 2026-11-23: it
-     * rises with the engine idling and wraps at 65536). Its unit is a guess: microlitres of fuel per count
-     * (decoder.fuelscale: microlitres per count x 1000, default 1000), so L/h = counts per second x 0.0036. The rate is
-     * taken over the last 5 s (one sample a second, each step unwrapped on its own); from 5 km/h on
-     * (driving.speedActual) it is shown as L/100km. */
-    if (cds_value(cds, "sensors.fuel", "range", &x))
-        snprintf(a, sizeof(a), I_RANGE "%.0f km", x);
-    else
-        strcpy(a, I_RANGE "-- km");
-    if (cds_value(cds, "sensors.fuel", "tanklevel", &x))
-        snprintf(b, sizeof(b), I_CAN "%.0f L", x);
-    else
-        strcpy(b, I_CAN "-- L");
-    {
-        enum { SAMPLES = 6 };
-        static long long when[SAMPLES];
-        static long count[SAMPLES];
-        static int n;
-        static long scale = -1;
-        if (scale < 0)
-            scale = read_number(RT_DIR "/decoder.fuelscale", 1000);
-        strcpy(c, I_DROP "-- L/h");
-        if (cds_value(cds, "engine.consumption", "consumption", &x)) {
-            if (n == SAMPLES) {
-                memmove(when, when + 1, sizeof(when[0]) * (SAMPLES - 1));
-                memmove(count, count + 1, sizeof(count[0]) * (SAMPLES - 1));
-                --n;
-            }
-            when[n] = now_ms();
-            count[n] = (long)x;
-            ++n;
-            long counts = 0;
-            for (int i = 1; i < n; ++i)
-                counts += (count[i] - count[i - 1]) & 0xffff;
-            const double secs = n > 1 ? (when[n - 1] - when[0]) / 1000.0 : 0;
-            if (secs >= 2.0) {
-                const double lph = counts / secs * 0.0036 * scale / 1000.0;
-                double speed = 0;
-                if (cds_value(cds, "driving.speedActual", "speedActual", &speed) && speed >= 5)
-                    snprintf(c, sizeof(c), lph / speed >= 0.9995 ? I_DROP "%.0f L/100km" : I_DROP "%.1f L/100km",
-                             lph / speed * 100.0);   /* 100 and more (pulling away) without the decimal: fits */
-                else
-                    snprintf(c, sizeof(c), I_DROP "%.1f L/h", lph);
-            }
-        }
-    }
-    if (paged) {
-        strcpy(pg[5], a);
-        strcpy(pg[6], b);
-        strcpy(pg[7], c);
-    } else {
-        /* "833 km  52 L  8.8 L/100km" does not fit at 380 px: the instantaneous consumption reads "L/100" then */
-        if (R + panel_width(a) + 16 + panel_width(b) + 12 > L - panel_width(c)) {
-            char* km = strstr(c, "L/100km");
-            if (km)
-                km[5] = 0;
-        }
-        panel_text_at(a, R, top[2], 0);
-        panel_text_at(b, R + panel_width(a) + 16, top[2], 0);   /* tank right after range */
-        panel_text_at(c, L, top[2], 2);
-    }
-    /* 4: outside, coolant, oil temperature, starter battery charge (CDS sensors.battery {"battery":N}, percent as
-     * BimmerGestalt's apps read it, "ACC battery"; 255 = not known). Four items spread evenly over the line. */
-    char d[40];
-    double out_value = 0;
-    const int have_out_value = cds_value(cds, "sensors.temperatureExterior", "temperatureExterior", &out_value);
-    x = out_value;
-    if (have_out_value)
-        snprintf(a, sizeof(a), I_THERMO "%.1f\xb0" "C", x);
-    else
-        strcpy(a, I_THERMO "--\xb0" "C");
-    if (cds_value(cds, "engine.temperature", "engine", &x))
-        snprintf(b, sizeof(b), I_COOLANT "%.0f\xb0", x);
-    else
-        strcpy(b, I_COOLANT "--\xb0");
-    if (cds_value(cds, "engine.temperature", "oil", &x))
-        snprintf(c, sizeof(c), I_OIL "%.0f\xb0", x);
-    else
-        strcpy(c, I_OIL "--\xb0");
-    if (cds_value(cds, "sensors.battery", "battery", &x) && x >= 0 && x < 255)
-        snprintf(d, sizeof(d), I_BATTERY "%.0f%%", x);
-    else
-        strcpy(d, I_BATTERY "--%");
-    if (paged) {
-        strcpy(pg[8], a);
-        strcpy(pg[9], b);
-        strcpy(pg[10], c);
-        strcpy(pg[11], d);
-        panel_pages(pg, top, L, R);
-        g_panel.have = 1;
-        return;
-    }
-    const char* items[4] = {a, b, c, d};
-    int total = 0;
-    for (int i = 0; i < 4; ++i)
-        total += panel_width(items[i]);
-    if (L - R - total < 3 * 6 && have_out_value) {   /* hot engine and cold outside at 380 px: "-12°C" */
-        snprintf(a, sizeof(a), I_THERMO "%.0f\xb0" "C", out_value);
-        total = 0;
-        for (int i = 0; i < 4; ++i)
-            total += panel_width(items[i]);
-    }
-    {
-        const int gap = (L - R - total) / 3;
-        int xpos = R;
-        for (int i = 0; i < 4; ++i) {
-            panel_text_at(items[i], i == 3 ? L : xpos, top[3], i == 3 ? 2 : 0);
-            xpos += panel_width(items[i]) + (gap > 4 ? gap : 4);
-        }
-    }
-    g_panel.have = 1;
-}
-
-/* coverage of the box with rounded corners (PANEL_RADIUS), and of the same shape 1 px inside it: the difference is
- * the 1 px outline (user 2026-11-23); 4 x 4 samples per pixel */
-static uint8_t g_corner[PANEL_W * PANEL_H_MAX], g_inner[PANEL_W * PANEL_H_MAX];
-static int shape_samples(int col, int row, double inset)
-{
-    int in = 0;
-    const double r = PANEL_RADIUS - inset;
-    for (int sy = 0; sy < 4; ++sy)
-        for (int sx = 0; sx < 4; ++sx) {
-            const double x = col + (sx + 0.5) / 4, y = row + (sy + 0.5) / 4;
-            const int W = g_panel.w, H = g_panel.h;
-            if (x < inset || y < inset || x > W - inset || y > H - inset)
-                continue;
-            const double cx = x < PANEL_RADIUS ? PANEL_RADIUS : x > W - PANEL_RADIUS ? W - PANEL_RADIUS : x;
-            const double cy = y < PANEL_RADIUS ? PANEL_RADIUS : y > H - PANEL_RADIUS ? H - PANEL_RADIUS : y;
-            in += (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r;
-        }
-    return in;
-}
-static void corner_mask(void)
-{
-    for (int row = 0; row < g_panel.h; ++row)
-        for (int col = 0; col < g_panel.w; ++col) {
-            g_corner[row * g_panel.w + col] = (uint8_t)(shape_samples(col, row, 0) * 255 / 16);
-            g_inner[row * g_panel.w + col] = (uint8_t)(shape_samples(col, row, 1) * 255 / 16);
-        }
 }
 
 /* the box as libnmsdk's subpicture, composited by our own stream's video mixer (see the comment above) */
@@ -975,15 +570,8 @@ enum { NV_SUB_CONFIGURE = 21, NV_SUB_PALETTE = 22, NV_SUB_FRAME = 23, NV_SUB_ABO
  * it into VideoRenderFrame's mixer (set by OnSubPictureFrame, cleared by OnSubPictureAbort); read for the log only */
 enum { SUB_SURFACE_AT = 0x114, SUB_FLAG_AT = 0x1a8 };
 
-/* background colour and opacity: decoder.panelbg, hex RRGGBBAA (user 2026-11-23: to match Android Auto's dark grey
- * buttons; default 000000B4, translucent black; the car: 323232F0). Read when a stream is set up. Text colour and
- * outline follow from it (sub_box). Grey backgrounds are exact; for coloured ones red and blue may come out swapped
- * (the order of the library's colour table in the surface is not traced). */
-static unsigned g_bg_r = 0, g_bg_g = 0, g_bg_b = 0, g_bg_a = 0xB4;
-
-/* The subpicture's palette (16 entries, one for everything in it): 0 = transparent (its colour unused), 1..9 = the
- * trip box, from its background to its text colour (sub_box), 10..15 = the volume popup's own colours (vol_draw). */
-enum { SUB_BOX_FIRST = 1, SUB_BOX_STEPS = 9 };
+/* The subpicture's palette (16 entries, one for everything in it): 0 = transparent (its colour unused), 1..9 =
+ * unused (black), 10..15 = the volume popup's own colours (vol_draw). */
 enum { VOL_DARK = 10, VOL_LIGHT, VOL_EDGE, VOL_TRACK, VOL_CREAM, VOL_PALE };
 static const unsigned char g_vol_rgb[6][3] = {
     {26, 29, 31},     /* VOL_DARK: the panel */
@@ -997,11 +585,7 @@ static const unsigned char g_vol_rgb[6][3] = {
 static struct {
     void* stream;   /* the stream the subpicture belongs to */
     int fw, fh;     /* its size: the stream's buffers */
-    int x, y, flip;
     uint8_t* frame;   /* fw x fh, one byte per pixel (alpha << 4 | index), 0 = transparent */
-    uint8_t box[PANEL_W * PANEL_H_MAX], last[PANEL_W * PANEL_H_MAX];
-    int dirty;    /* the box composed since it was last put into the frame */
-    int box_in;   /* the box is in the frame */
     int vol_in;   /* the volume popup is in the frame */
     int fps_in;   /* the frame rate overlay is in the frame */
     int live;     /* the frame is in the mixer (uploaded, not aborted) */
@@ -1057,40 +641,6 @@ static void sub_ycrcb(double r, double g, double b, uint8_t out[3])
             }
 }
 
-/* the drawn box (coverage over PANEL_BG) as palette index and alpha (user 2026-11-23): text and icons white on a dark
- * background, black on a light one (decoder.panelbg's luminance, BT.601); a 1 px outline derived from the background:
- * a quarter of the way towards the text colour, at least as opaque as the background, half way to opaque. Layers,
- * each "over" the one below (straight alpha): background, outline, text; then the rounded corners. Every colour lies
- * between background and text colour: s = 0..1 along that line, palette entries 1..9 = 9 steps of it (panel_open).
- * Byte per pixel: NVVAOutputSurfacePutBitsIndexed with format 1 (as OnSubPictureFrame calls it) builds its table as
- * alpha << 4 | index, alpha 0-15 (libnmsdk 2014). decoder.panelflip: bit 0 rows reversed, bit 1 columns (default 0). */
-static void sub_box(void)
-{
-    const double bga = g_bg_a / 255.0, ola = (1 + bga) / 2;
-    const int W = g_panel.w, H = g_panel.h;
-    for (int i = 0; i < W * H; ++i) {
-        const int row = i / W, col = i % W;
-        const int src = ((g_sub.flip & 1) ? H - 1 - row : row) * W + ((g_sub.flip & 2) ? W - 1 - col : col);
-        const int d = g_panel.draw[src] - PANEL_BG;
-        const double t = d <= 0 ? 0 : d >= PANEL_FG - PANEL_BG ? 1 : (double)d / (PANEL_FG - PANEL_BG);
-        const double outer = g_corner[src] / 255.0, inner = g_inner[src] / 255.0;
-        const double w = outer > 0 && outer > inner ? (outer - inner) / outer : 0;   /* the outline's share */
-        double s = 0, a = bga;
-        if (w > 0) {   /* outline over the background */
-            const double oa = ola * w, na = oa + a * (1 - oa);
-            s = na > 0 ? (0.25 * oa + s * a * (1 - oa)) / na : 0;
-            a = na;
-        }
-        if (t > 0) {   /* text over both */
-            const double na = t + a * (1 - t);
-            s = na > 0 ? (t + s * a * (1 - t)) / na : 0;
-            a = na;
-        }
-        const int alpha = (int)(a * outer * 15 + 0.5), index = SUB_BOX_FIRST + (int)(s * (SUB_BOX_STEPS - 1) + 0.5);
-        g_sub.box[i] = alpha ? (uint8_t)(alpha << 4 | index) : 0;
-    }
-}
-
 /* The stream's video mixer, as libnmsdk's OnVideoConfigure creates it: NVVAVideoMixerCreate(device, 0, width,
  * height, 0, 0), the last argument the most layers over the video (min(n, 4), mixer byte 0x6c), and
  * NVVAVideoMixerRender fails when given more layers than that (car 2026-11-26: every picture failed with the
@@ -1134,41 +684,20 @@ static void sub_mixer(int w, int h, int out_h)
     say("panel: the stream's mixer %p replaced by %p (1 layer, %dx%d)", old, mixer, w, h);
 }
 
-/* the box's size and place from decoder.panelsize (read again every second by panel_policy, so "Use large info overlay" in
- * iDrive's menu applies at once): "full" = the full box, anything else = small (two pages); the old "trip" / "car"
- * (one page each) are still understood */
-static char g_panel_size[16];
-static void panel_geometry(void)
-{
-    panel_read(RT_DIR "/decoder.panelsize", g_panel_size, sizeof(g_panel_size));
-    const char* const size = g_panel_size;
-    const int trip = !strncmp(size, "trip", 4), car = !strncmp(size, "car", 3);
-    const int small = !trip && !car && strncmp(size, "full", 4) != 0;   /* the default */
-    g_panel.paged = small || trip || car;
-    g_panel.pages = small ? 2 : 1;
-    g_panel.page = car ? 2 : small && access(PANEL_PAGE2_FILE, F_OK) == 0 ? 2 : 1;
-    g_panel.w = g_panel.paged ? PANEL_PAGED_W : PANEL_W;
-    g_panel.h = g_panel.paged ? PANEL_PAGED_H : PANEL_H;
-    g_sub.x = (int)read_number(RT_DIR "/decoder.panelx", PANEL_X + PANEL_W - g_panel.w);
-    g_sub.y = (int)read_number(RT_DIR "/decoder.panely", PANEL_Y);
-    corner_mask();
-}
-
-/* after a stream is set up: the subpicture as large as its buffers, the palette, the box's settings */
+/* after a stream is set up: the subpicture as large as its buffers, the palette */
 static void panel_open(void)
 {
     if (g_sub.stream == g_car.stream)
         return;
     g_sub.stream = g_car.stream;
     g_panel.ok = 0;
-    g_panel.shown = 0;
     g_sub_live = g_sub_failed = 0;
-    g_sub.box_in = g_sub.vol_in = g_sub.fps_in = g_sub.live = g_sub.upload = 0;
+    g_sub.vol_in = g_sub.fps_in = g_sub.live = g_sub.upload = 0;
     g_fps.on = 0;
     g_fps.value = -1;
     g_vol.seq = -1;
     if (g_opt.width < PANEL_X + PANEL_W) {
-        say("panel: window only %d wide (split screen), no box", g_opt.width);
+        say("panel: window only %d wide (split screen), no overlays", g_opt.width);
         return;
     }
     if (!panel_possible(g_car.w, g_car.out_h)) {   /* the box would be scaled with the picture */
@@ -1177,21 +706,6 @@ static void panel_open(void)
     }
     if (!g_sub_mixer)
         return;
-    panel_geometry();
-    g_sub.flip = (int)read_number(RT_DIR "/decoder.panelflip", 0);
-    {
-        FILE* f = fopen(RT_DIR "/decoder.panelbg", "r");
-        unsigned v;
-        if (f) {
-            if (fscanf(f, "%x", &v) == 1) {
-                g_bg_r = v >> 24 & 255;
-                g_bg_g = v >> 16 & 255;
-                g_bg_b = v >> 8 & 255;
-                g_bg_a = v & 255;
-            }
-            fclose(f);
-        }
-    }
     free(g_sub.frame);
     g_sub.fw = g_car.w;
     g_sub.fh = g_car.out_h;
@@ -1201,13 +715,7 @@ static void panel_open(void)
         return;
     }
     /* palette: see g_vol_rgb */
-    const unsigned luma = (299 * g_bg_r + 587 * g_bg_g + 114 * g_bg_b) / 1000;
-    const double fg = luma > 128 ? 0 : 255, n = SUB_BOX_STEPS - 1;
-    uint8_t palette[48];
-    sub_ycrcb(0, 0, 0, palette);
-    for (int k = 0; k < SUB_BOX_STEPS; ++k)
-        sub_ycrcb(g_bg_r + (fg - g_bg_r) * k / n, g_bg_g + (fg - g_bg_g) * k / n, g_bg_b + (fg - g_bg_b) * k / n,
-                  palette + 3 * (SUB_BOX_FIRST + k));
+    uint8_t palette[48] = {0};   /* entry 0 and the unused ones: black */
     for (int k = 0; k < 6; ++k)
         sub_ycrcb(g_vol_rgb[k][0], g_vol_rgb[k][1], g_vol_rgb[k][2], palette + 3 * (VOL_DARK + k));
     void* nv = g_car.nv;
@@ -1215,13 +723,7 @@ static void panel_open(void)
     const int r1 = ((nv_sub_configure_fn)nv_method(nv, NV_SUB_CONFIGURE))(nv, g_car.stream, conf);
     const int r2 = ((nv_sub_palette_fn)nv_method(nv, NV_SUB_PALETTE))(nv, g_car.stream, palette);
     void* const surface = *(void* const*)((const uint8_t*)g_car.stream + SUB_SURFACE_AT);
-    const char* const kind = !g_panel.paged      ? ""
-                             : g_panel.pages == 2 ? " (small)"
-                             : g_panel.page == 2  ? " (car only)"
-                                                  : " (trip only)";
-    say("panel: subpicture %dx%d (configure 0x%08x, palette 0x%08x, surface %p), box %dx%d%s at %d,%d, background "
-        "%02x%02x%02x%02x", g_sub.fw, g_sub.fh, r1, r2, surface, g_panel.w, g_panel.h, kind, g_sub.x, g_sub.y, g_bg_r,
-        g_bg_g, g_bg_b, g_bg_a);
+    say("panel: subpicture %dx%d (configure 0x%08x, palette 0x%08x, surface %p)", g_sub.fw, g_sub.fh, r1, r2, surface);
     if (r1 < 0 || r2 < 0 || !surface)
         return;
     g_panel.ok = 1;
@@ -1254,7 +756,7 @@ static void sub_commit(void)
     if (!g_sub.upload)
         return;
     g_sub.upload = 0;
-    if (!g_sub.box_in && !g_sub.vol_in && !g_sub.fps_in) {
+    if (!g_sub.vol_in && !g_sub.fps_in) {
         if (g_sub.live) {
             g_sub.live = g_sub_live = 0;
             const int r = ((nv_sub_abort_fn)nv_method(g_car.nv, NV_SUB_ABORT))(g_car.nv, g_car.stream);
@@ -1274,31 +776,6 @@ static void sub_commit(void)
     if (!g_sub.live)
         say("panel: in the picture (subpicture flag %d)", *((const uint8_t*)g_car.stream + SUB_FLAG_AT));
     g_sub.live = g_sub_live = 1;
-}
-
-/* the box into the frame if its picture changed */
-static void box_put(void)
-{
-    sub_box();
-    const size_t n = (size_t)g_panel.w * g_panel.h;
-    if (g_sub.box_in && !memcmp(g_sub.box, g_sub.last, n))
-        return;
-    memcpy(g_sub.last, g_sub.box, n);
-    sub_put(g_sub.x, g_sub.y, g_panel.w, g_panel.h, g_sub.box);
-    if (!g_sub.box_in)
-        say("panel: box shown");
-    g_sub.box_in = 1;
-    g_panel.shown = 1;
-}
-
-static void box_take(void)
-{
-    if (!g_sub.box_in)
-        return;
-    sub_put(g_sub.x, g_sub.y, g_panel.w, g_panel.h, 0);
-    g_sub.box_in = 0;
-    g_panel.shown = 0;
-    say("panel: box hidden");
 }
 
 /* ---- the volume popup (user 2026-11-27) ----
@@ -1616,18 +1093,10 @@ static void fps_policy(long long now)
     g_fps.value = value;
 }
 
-/* once a second: the settings iDrive's menu changes while we run (aa_entry_plugin): the box's size, the volume popup,
+/* once a second: the settings iDrive's menu changes while we run (aa_entry_plugin): the volume popup,
  * the frame rate overlay; a few access() / one small read, nothing else */
 static void settings_poll(long long now)
 {
-    char size[16] = "";
-    panel_read(RT_DIR "/decoder.panelsize", size, sizeof(size));
-    if (strcmp(size, g_panel_size) != 0) {
-        box_take();
-        panel_geometry();
-        g_panel.text_at = 0;
-        say("panel: size now %s", g_panel.paged ? "small" : "full");
-    }
     const int vol_off = access(RT_DIR "/decoder.novolume", F_OK) == 0;
     if (vol_off != g_vol.off) {
         g_vol.off = vol_off;
@@ -1653,43 +1122,25 @@ static void settings_poll(long long now)
         g_fps.at = 0;
 }
 
-/* every window policy round (main thread). The box: drawn every second (the short-term average speed integrates
- * there); put into the picture only while Android Auto's window is shown, it hides and shows with that window by
- * itself (it is part of the window's picture); /fs/ram3/nbt-aa-panel-off ("Show info overlay") hides it. The volume popup:
- * vol_policy. One upload for both. */
+/* every window policy round (main thread): the settings once a second, then the volume popup and the frame-rate counter
+ * (vol_policy, fps_policy), one upload for both. They hide and show with Android Auto's window by themselves (they are
+ * part of the window's picture). */
 static void panel_policy(void)
 {
     if (!g_panel.ok)
         return;
     if (g_sub_failed) {   /* the picture first: nothing more in it for the rest of this program */
-        say("panel: VideoRenderFrame failed with the subpicture in the picture, box and volume off");
-        g_sub.box_in = g_sub.vol_in = g_sub.fps_in = 0;
+        say("panel: VideoRenderFrame failed with the subpicture in the picture, volume and counter off");
+        g_sub.vol_in = g_sub.fps_in = 0;
         g_sub.upload = 1;
         sub_commit();
         g_panel.ok = 0;
         return;
     }
     const long long now = now_ms();
-    const int want = access(PANEL_OFF_FILE, F_OK) != 0;
-    if (g_panel.pages == 2) {   /* another page (page 2 file): drawn and uploaded at once */
-        const int page = access(PANEL_PAGE2_FILE, F_OK) == 0 ? 2 : 1;
-        if (page != g_panel.page) {
-            g_panel.page = page;
-            g_panel.text_at = 0;
-            say("panel: page %d", page);
-        }
-    }
     if (now >= g_panel.text_at) {
         g_panel.text_at = now + 1000;
         settings_poll(now);
-        panel_compose();
-        g_sub.dirty = 1;
-    }
-    if (!want)
-        box_take();
-    else if (g_win.shown == 1 && g_panel.have && g_sub.dirty) {
-        g_sub.dirty = 0;
-        box_put();
     }
     vol_policy(now);
     sub_commit();
@@ -2519,18 +1970,6 @@ static int run(void)
             if (!g_quit)
                 say("input: %s: %s", g_opt.input, strerror(errno));
             break;
-        }
-        /* the trip computer box at the start of a session (user 2026-11-23): shown only with "Show info overlay" in
-         * iDrive's Settings (panel-at-start in the package, default off); ticking it also shows / hides it at once */
-        if (!g_opt.bench) {
-            unlink(PANEL_PAGE2_FILE);   /* the paged box starts on its first page */
-            if (access(RT_DIR "/panel-at-start", F_OK) == 0)
-                unlink(PANEL_OFF_FILE);
-            else {
-                const int off = open(PANEL_OFF_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-                if (off >= 0)
-                    close(off);
-            }
         }
         const long long t0 = now_ms();
         const int end = read_session(fd);

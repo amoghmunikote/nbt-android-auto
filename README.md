@@ -52,7 +52,7 @@ decoding and the head unit reset are his work, see [Credits](#credits).
   first; **Restart NBT** restarts the whole head unit after a confirmation (see the limitations about the gateway).
 - **Flag files instead of a settings page** (the iDrive settings page and the Decoder button were removed on
   2026-11-29): create or delete empty files in `/var/opt/hmi/data/rw/NbtAndroidAutoRT/` over SSH. They apply at the next
-  start of the service: `decoder.30fps`, `decoder.showfps`, `decoder.novolume`, `panel-at-start`, `hold-back-off`,
+  start of the service: `decoder.30fps`, `decoder.showfps`, `decoder.novolume`, `hold-back-off`,
   `usb-sound`, `usb-sound.f6`, `com-call`, `bt-audio`.
 
 ## Sound

@@ -4,6 +4,7 @@ Versions are named after the build date of the installer payload.
 
 ## Unreleased
 
+- **Trip computer box removed (2026-12-02):** the box over Android Auto is gone from `nbt_decoder` (the volume popup and the frame-rate counter stay), the trip feed in `nbt_knob` (`nbt-aa-tripkombi`, `NBT_TRIP`) and the plugin's CDS trip properties (`nbt-aa-trip`). Flags `panel-at-start`, `decoder.panelsize`, `decoder.panelx` / `panely` / `panelbg` / `panelflip` do nothing any more. Compiles; not car-tested.
 - **Call pause (`nbt_knob`, 2026-12-02, compiled only, not car-tested):** a call connection (090 / 093 in the car's source table) while the phone is playing sends PAUSE (key 127) to the phone; 2 s after the call is gone PLAY (126), only if the phone is still paused. Needs a running session. `NBT_CALL_PAUSE=0` turns it off. Log lines `[Call] ...` in `knob.log`.
 - **Non-Latin street names in the cluster / HUD (`nbt_cluster`, 2026-12-02, not car-tested):** Cyrillic and Greek are transliterated (`Тверская` -> `Tverskaya`), Latin Extended-A letters lose their marks (`Łódź` -> `Lódz`), the ISO-8859-15 letters Š š Ž ž Œ œ Ÿ and the euro sign keep their codes; everything else is still `?`. New `knob/translit_iso.hpp` with `knob/tests/test_translit.cpp`.
 
