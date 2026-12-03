@@ -447,6 +447,18 @@ void live_enqueue(Capture* c, const uint8_t* p, size_t n, bool config)
 {
     LiveQueue& q = c->queue;
     pthread_mutex_lock(&q.m);
+    // NBT_AA_PAD (bytes, car 2026-11-07): a static Android Auto screen is only ~600 bytes per frame (~16 KB/s), so any
+    // byte-sized input buffer of the decoder chain (HTTP client, demuxer) delays the picture by seconds. Each access
+    // unit is padded with one H.264 filler NAL (type 12, ignored by decoders) up to this size.
+    static long pad = -1;
+    if (pad < 0) {
+        const char* e = getenv("NBT_AA_PAD");
+        pad = e ? strtol(e, 0, 10) : 0;
+        if (pad < 0 || pad > 65536)
+            pad = 0;
+    }
+    // the size the picture really takes in the queue: the budget counts the padding (mbalous, fix/padded-video-queue-budget)
+    const size_t padded_size = !config && pad > 0 && n + 6 < (size_t)pad ? (size_t)pad : n;
     const bool restart = config || has_idr(p, n);
     if (config)
         q.config.assign(p, p + n);
@@ -464,7 +476,7 @@ void live_enqueue(Capture* c, const uint8_t* p, size_t n, bool config)
     }
     if (restart)
         q.resync = q.reader_lost = false;
-    if (q.bytes + n > kLiveBudget) {
+    if (q.bytes + padded_size > kLiveBudget) {
         if (!restart) {
             if (!q.dropping)
                 printf("AA_LIVE_OVERFLOW queue full (%u bytes): dropping until the next key frame\n", (unsigned)q.bytes);
@@ -478,7 +490,7 @@ void live_enqueue(Capture* c, const uint8_t* p, size_t n, bool config)
         }
         // a fresh IDR/config does not fit: throw away the old backlog, the decoder restarts on this picture
         unsigned freed = 0;
-        while (!q.items.empty() && q.bytes + n > kLiveBudget) {
+        while (!q.items.empty() && q.bytes + padded_size > kLiveBudget) {
             q.bytes -= q.items.front().size();
             freed += q.items.front().acks;
             q.items.pop_front();
@@ -488,17 +500,7 @@ void live_enqueue(Capture* c, const uint8_t* p, size_t n, bool config)
     }
     q.dropping = false;
     q.items.push_back(LiveItem(p, n, acks));
-    // NBT_AA_PAD (bytes, car 2026-11-07): a static Android Auto screen is only ~600 bytes per frame (~16 KB/s), so any
-    // byte-sized input buffer of the decoder chain (HTTP client, demuxer) delays the picture by seconds. Each access
-    // unit is padded with one H.264 filler NAL (type 12, ignored by decoders) up to this size.
-    static long pad = -1;
-    if (pad < 0) {
-        const char* e = getenv("NBT_AA_PAD");
-        pad = e ? strtol(e, 0, 10) : 0;
-        if (pad < 0 || pad > 65536)
-            pad = 0;
-    }
-    if (!config && pad > 0 && n + 6 < (size_t)pad) {
+    if (padded_size != n) {
         std::vector<uint8_t>& v = q.items.back().data;
         const size_t fill = (size_t)pad - n - 6;
         static const uint8_t head[5] = {0, 0, 0, 1, 0x0c}; // start code + NAL header type 12 (filler data)
