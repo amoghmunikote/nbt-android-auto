@@ -401,6 +401,24 @@ static int find_phone(int* bus, int* device)
     return matches == 1 ? result : 0;
 }
 
+/* AOA START makes the normal-mode device disconnect and come back as 18d1:2d00/2d01 after a moment. Wait up to 5 s through
+ * the empty / old-device / briefly-several-devices window (idea: mbalous PR #40/#44, there as aoa_reenumeration.h); START
+ * is never sent twice in that window. Returns 1 when exactly one accessory-mode phone is there, 0 on timeout, -1 on stop. */
+static int wait_for_accessory(int* bus, int* device, unsigned session)
+{
+    const long long deadline = ms() + 5000;
+    for (;;) {
+        if (stopping)
+            return -1;
+        if (find_phone(bus, device) == PHONE_ACCESSORY)
+            return 1;
+        if (ms() >= deadline)
+            return 0;
+        keep_reported(session);
+        usleep(100000);
+    }
+}
+
 /* ---- small helpers ------------------------------------------------------------------------------------------------ */
 
 /* 1 if the file contains token on one of its lines */
@@ -1054,10 +1072,14 @@ int main(int argc, char** argv)
                 sleep(1);
                 continue;
             }
-            sleep(1);
-            if (find_phone(&bus, &device) != PHONE_ACCESSORY) {
-                ++attempts;
-                continue;
+            {
+                const int reenumerated = wait_for_accessory(&bus, &device, session);
+                if (reenumerated < 0)
+                    break;
+                if (!reenumerated) {
+                    ++attempts;
+                    continue;
+                }
             }
         }
 
