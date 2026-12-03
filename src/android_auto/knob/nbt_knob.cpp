@@ -236,76 +236,6 @@ void onSource(const nbt::most::View& m, void*) {
         fclose(f);
     }
 }
-// --- prompts while another source than the Apple entry plays (valinet's fork, car-tested there with nbt_key) ---------------
-// NOTE (2026-11-29): the only writer of kPromptReq / kVoice / kAuxFile was nbt_carplay (removed with CarPlay). Nothing creates
-// them now, so promptRouteIfNeeded never builds b8. Kept until it can be removed and checked in a car.
-// nbt_carplay (cp_audio.c; only with the package file apple-source, see native_service) wrote prompt sound into io-amp
-// input_stereo_3 and creates /fs/ram3/nbt-aa-prompt while a prompt waits. Here connection b8 (the browser: interrupting,
-// it mutes the main source and plays input_stereo_3) is built through the source master 100E (ConnectionMaster fkt 053
-// BuildHighSyncConnection, 054 Remove...), kPromptReady is written when 100E has built it, and b8 is removed (054) when
-// kPromptReq is gone again. NBT_PROMPT_CONN=0 turns it off. This sends to the car, but only on that request.
-const char* const kPromptReq = "/fs/ram3/nbt-aa-prompt";
-const char* const kPromptReady = "/fs/ram3/nbt-aa-prompt-ready";
-unsigned g_promptConn = 0xB8;
-bool g_promptBuilt = false;
-unsigned g_promptHandle = 0;
-long long g_promptNext = 0;
-// Siri and calls while another source plays (CarPlay; valinet's Google Assistant logic): from the speech state's start to its end
-// (nbt_carplay creates kVoice, cp_mic / aa_mic kMicOpen while the microphone is open) b8 is built as for a prompt, so the main source
-// is muted and the driver is heard and the answer is heard. Only when the car is on another source than the one our sound plays
-// on: native_service writes that source id (hex) into kAuxFile while a CarPlay session runs.
-const char* const kVoice = "/fs/ram3/nbt-aa-voice";
-const char* const kMicOpen = "/fs/ram3/nbt-aa-mic";
-const char* const kAuxFile = "/fs/ram3/nbt-aa-aux";
-bool g_voiceMute = false;
-int auxSource() {
-    FILE* f = fopen(kAuxFile, "r");
-    char t[16] = {0};
-    if (!f) return -1;
-    if (!fgets(t, sizeof(t), f)) t[0] = 0;
-    fclose(f);
-    return t[0] ? (int)strtoul(t, 0, 16) : -1;
-}
-// one ConnectionMaster command to 100E: op 6 StartResultAck, data {handle hi, lo, connection hi, lo}; returns the handle
-unsigned connectionCmd(nbt::most::Client& most, unsigned fkt, unsigned conn) {
-    static unsigned handle = 0x0100;
-    handle = (handle + 1) & 0xFFFF;
-    if (handle < 0x0100) handle = 0x0100;                         // keep clear of the HMI's small handles
-    nbt::most::Msg m;
-    m.txType = 0; m.varTag = 1; m.varVal = 0;
-    m.dst = 0x100E; m.src = (uint16_t)most.deviceId(); m.fblock = 0x03; m.inst = 0x00; m.fkt = (uint16_t)fkt; m.opType = 0x6;
-    m.hdrTag = 0xFFFFu;
-    const uint8_t d[4] = { (uint8_t)(handle >> 8), (uint8_t)handle, (uint8_t)(conn >> 8), (uint8_t)conn };
-    m.data.assign(d, d + 4);
-    return most.send(m) ? handle : 0;
-}
-void promptRouteIfNeeded(nbt::most::Client& most) {
-    if (!g_promptConn) return;
-    const long long now = nowMs();
-    if (now < g_promptNext) return;
-    g_promptNext = now + 50;
-    const int aux = auxSource();
-    const bool voice = (access(kVoice, F_OK) == 0 || access(kMicOpen, F_OK) == 0) && aux >= 0 && g_lastSource >= 0 &&
-                       g_lastSource != aux && sessionRunning();
-    if (voice != g_voiceMute) {
-        g_voiceMute = voice;
-        if (voice) printf("[Prompt] Siri / call while the source is %02X: mute it (%02X)\n", g_lastSource, g_promptConn);
-        else printf("[Prompt] Siri / call over\n");
-    }
-    const bool want = (access(kPromptReq, F_OK) == 0 || voice) && sessionRunning();
-    if (want && !g_promptBuilt) {
-        unlink(kPromptReady);
-        g_promptHandle = connectionCmd(most, 0x053, g_promptConn);
-        g_promptBuilt = true;
-        printf("[Prompt] prompt: build %02X (handle %04X)\n", g_promptConn, g_promptHandle);
-    } else if (!want && g_promptBuilt) {
-        const unsigned h = connectionCmd(most, 0x054, g_promptConn);
-        g_promptBuilt = false;
-        g_promptHandle = 0;
-        unlink(kPromptReady);
-        printf("[Prompt] prompt over: remove %02X (handle %04X)\n", g_promptConn, h);
-    }
-}
 // --- steering wheel: phone button, and the roller while our sound plays on f6 (ported from valinet's fork, car 2026-11-23 / 27) ---
 // MOST 15/02: fkt 400 phone button (01 pressed, 00 released; a copy per HMI receiver) -> key 79 (HEADSETHOOK), sent to the phone.
 // fkt C30 roller (80 up, 7e down, 7f rest), fkt C31 roller push
@@ -370,18 +300,6 @@ bool wheelF6(const nbt::most::View& m) {
         wheelKeyLine(g_wheelPush, 0, "ROLLER_PUSH");
     }
     return true;
-}
-// 100E's answer to our build / remove: ResultAck (D) or ErrorAck (9, "06 nn" = parameter nn wrong, 42 not available)
-void onSourceResult(const nbt::most::View& m, void*) {
-    if ((m.fkt != 0x053 && m.fkt != 0x054) || m.len < 2 || m.data[0] == 0x00) return;  // handles below 0x0100: the HMI's
-    const unsigned handle = (unsigned)m.data[0] << 8 | m.data[1];
-    printf("[Source] %s handle %04X: %s", m.fkt == 0x053 ? "build" : "remove", handle,
-           m.op == 0xD ? "done" : m.op == 0x9 ? "ERROR" : "?");
-    for (size_t i = 2; i < m.len && i < 8; ++i) printf(" %02x", m.data[i]);
-    printf("\n");
-    if (m.fkt == 0x053 && handle == g_promptHandle && g_promptBuilt && m.op == 0xD) {
-        if (FILE* f = fopen(kPromptReady, "w")) fclose(f);
-    }
 }
 // --- trip computer from the cluster and the volume, for nbt_decoder's overlays (valinet's fork, car-tested there) ----------
 // iDrive's own trip computer page gets its data from the cluster over MOST: FBlock E0/00 at 0101 (valinet 2026-11-23).
@@ -478,7 +396,6 @@ void sourceIfNeeded(nbt::most::Client& most, bool& subscribed) {
     if (!g_sourceLog) return;
     if (most.state() != nbt::most::kUp) subscribed = false;
     else if (!subscribed) subscribed = sourceNotification(most, true);   // answered at once with the current table
-    if (most.state() == nbt::most::kUp) promptRouteIfNeeded(most);
 }
 // main loop: BACK held long enough with the picture not on screen -> show request (once per press)
 void holdBackIfNeeded() {
@@ -749,11 +666,6 @@ int main(int argc, char** argv) {
     if (!most.addRoute(0xE5, 0x0F, 0xC06, 0xC, &onE5Periodic, NULL)) printf("[Knob] no room for the HMI address route\n");
     g_sourceLog = !(getenv("NBT_SOURCE_LOG") && getenv("NBT_SOURCE_LOG")[0] == '0');
     if (g_sourceLog && !most.addRoute(0x03, 0x00, 0xC03, 0xC, &onSource, NULL)) printf("[Knob] no room for the audio source route\n");
-    if (getenv("NBT_PROMPT_CONN")) g_promptConn = (unsigned)strtoul(getenv("NBT_PROMPT_CONN"), 0, 16);
-    if (g_sourceLog && g_promptConn &&
-        (!most.addRoute(0x03, 0x00, 0x053, nbt::most::kAny, &onSourceResult, NULL) ||
-         !most.addRoute(0x03, 0x00, 0x054, nbt::most::kAny, &onSourceResult, NULL)))
-        printf("[Knob] no room for the connection result routes\n");
     g_wheelF6On = !(getenv("NBT_WHEEL") && getenv("NBT_WHEEL")[0] == '0');
     g_wheelUp = wheelCode("NBT_WHEEL_UP", 0); g_wheelDown = wheelCode("NBT_WHEEL_DOWN", 0); g_wheelPush = wheelCode("NBT_WHEEL_PUSH", 85);
     g_trip = !(getenv("NBT_TRIP") && getenv("NBT_TRIP")[0] == '0');
@@ -816,7 +728,6 @@ int main(int argc, char** argv) {
             pthread_mutex_unlock(&g_mx);
         }
     }
-    if (g_promptBuilt) { connectionCmd(most, 0x054, g_promptConn); unlink(kPromptReady); usleep(200000); }
     if (sourceSubscribed) { sourceNotification(most, false); usleep(200000); }
     printf("nbt_knob: end forwarded=%u dropped=%u\n", g_sent, g_dropped);
     fflush(stdout);
