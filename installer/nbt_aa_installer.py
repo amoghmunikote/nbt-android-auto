@@ -45,6 +45,11 @@ except ImportError:  # shown nicely by the GUI / CLI below
 APP_NAME = 'NBT Android Auto Installer'
 DEFAULT_HOST = '169.254.199.99'
 RT_DIR = '/var/opt/hmi/data/rw/NbtAndroidAutoRT'
+# Programs and flags of removed features: an older install may have left them (CarPlay was removed on 2026-11-29). The
+# package does not carry them, so they are deleted on every install. (biofotis, car 2026-11-30: leftovers of an older install
+# turned on a sound mode the new package did not carry and the head unit restarted when Android Auto started.)
+REMOVED_RT_FILES = ('nbt_carplay', 'apple-source', 'panel-at-start', 'decoder.panelsize', 'decoder.panelx', 'decoder.panely',
+                    'decoder.panelbg', 'decoder.panelflip')
 PLUGIN_DIR = '/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto'
 PAYLOAD_OVERRIDE = None     # development: --payload <dir>
 
@@ -395,6 +400,9 @@ def install(nbt, log, root='', gateway=''):
         target = root + entry['target']
         log('  write %-46s %8d bytes' % (entry['target'].split('/')[-1], len(entry['data'])))
         nbt.put(entry['data'], target, entry['mode'])
+    shipped = {e['target'].rsplit('/', 1)[1] for e in files if e['target'].startswith(RT_DIR + '/')}
+    stale = [name for name in REMOVED_RT_FILES if name not in shipped]
+    nbt.run("rm -f %s" % ' '.join("'%s/%s'" % (root + RT_DIR, name) for name in stale), check=False)
     dpi = root + RT_DIR + '/vid.dpi'
     nbt.run("test -f '%s' || echo 100 > '%s'" % (dpi, dpi))
     nbt.run("rm -f '%s/disabled'" % (root + RT_DIR))

@@ -346,6 +346,21 @@ bool aaRunning() {
 std::string unitText(int u) {
     switch (u) { case 1: return "m"; case 2: case 3: return "km"; case 4: case 5: return "mi"; case 6: return "ft"; case 7: return "yd"; default: return ""; }
 }
+// the distance number from the metres in the phone's display unit (newer Android Auto sends the text "0" at times; biofotis,
+// car 2026-11-30): 2 / 3 km (3 with a decimal), 4 / 5 mi (5 with a decimal), 6 ft, 7 yd, else metres
+std::string distFromMeters(long long m, int unit) {
+    char t[16];
+    switch (unit) {
+    case 2: snprintf(t, sizeof(t), "%.0f", m / 1000.0); break;
+    case 3: snprintf(t, sizeof(t), "%.1f", m / 1000.0); break;
+    case 4: snprintf(t, sizeof(t), "%.0f", m / 1609.344); break;
+    case 5: snprintf(t, sizeof(t), "%.1f", m / 1609.344); break;
+    case 6: snprintf(t, sizeof(t), "%.0f", m * 3.28084); break;
+    case 7: snprintf(t, sizeof(t), "%.0f", m * 1.09361); break;
+    default: snprintf(t, sizeof(t), "%lld", m); break;
+    }
+    return t;
+}
 std::string fitStreet(const std::string& isoIn, size_t maxLen = 15) {  // the 6WB field shows about 15 characters and cuts on the left
     std::string iso = isoIn;
     const char* longForms[] = { "stra\xDF" "e", "Stra\xDF" "e", "strasse", "Strasse" };
@@ -482,8 +497,14 @@ void hudStep(bool want, bool bmw, const Nav& n) {
             g_hs.drawn = n.type; g_hs.angle = ang;
         }
         if (nowMs() - g_hs.keep > 5000) { visible(g_h.frame, true); g_hs.keep = nowMs(); }   // the panel goes off by itself: put it on again
-        std::string street = fitStreet(toIso(n.road), kHudStreetMax);
+        // the HUD shows the start of a long name in big letters and drops the rest, so "A / B" ended in "/" (biofotis, car
+        // 2026-11-30): only the first name
+        std::string roadIso = toIso(n.road);
+        const size_t slash = roadIso.find(" / ");
+        if (slash != std::string::npos && slash > 0) roadIso.erase(slash);
+        std::string street = fitStreet(roadIso, kHudStreetMax);
         std::string dist = n.distText;
+        if ((dist.empty() || dist == "0") && n.dist > 0) dist = distFromMeters(n.dist, n.unit);   // the phone's text is "0" at times
         for (size_t i = 0; i < dist.size(); ++i) if (dist[i] == ',') dist[i] = '.';   // the big font has no comma
         if (dist.size() > 5) dist = dist.substr(0, 5);
         const std::string unit = unitText(n.unit);
@@ -971,6 +992,7 @@ int main(int argc, char** argv) {
             // top line: street and distance of the current step (user 2026-11-08: the following step later)
             std::string street = fitStreet(toIso(n.road));
             std::string dist = n.distText;
+            if ((dist.empty() || dist == "0") && n.dist > 0) dist = distFromMeters(n.dist, n.unit);   // the phone's text is "0" at times
             // the cluster's big distance font has no comma (car 2026-11-10: "5,4" showed as "5 4"), the point works
             for (size_t i = 0; i < dist.size(); ++i) if (dist[i] == ',') dist[i] = '.';
             if (dist.size() > 5) dist = dist.substr(0, 5);
