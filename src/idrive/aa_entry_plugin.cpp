@@ -205,6 +205,19 @@ bool g_pdcActive=false;        // parking assistant on: never hold, picture hidd
 long long g_pdcOffMs=-100000;  // when it last went off over Android Auto
 long long g_aaLeftMs=-100000;  // our page last lost the focus with the picture shown
 const char* const kShowRequest="/fs/ram3/nbt-aa-show";   // any program: bring Android Auto to the front
+long long g_driverLeftMs=-100000; // the driver left Android Auto with an iDrive key (Checker: leave key)
+// iDrive's call screens (valinet 2026-11-20 / 2026-12-01, car-tested there with CarPlay; not tested on this car): during a
+// call iDrive takes the screen from Android Auto. nbt_knob keeps /fs/ram3/nbt-aa-call while a call connection (090 / 093 in
+// the 100E table) is up. A call that starts with Android Auto on screen, or left less than 3 s before, is "over Android
+// Auto" until 6 s after it ends. Meanwhile our page losing the focus for 2.5 s without an iDrive key is one of iDrive's call
+// screens; iDrive ignores our focus events while its call screen is up, but a hard key gets it off: MENU (nbt_knob sends it,
+// /fs/ram3/nbt-aa-hmi-key 01), the show request follows 900 ms later; at most every 3 s. An iDrive key (the driver chose
+// iDrive) ends it for that call. 2.5 s because a MENU after 1 s (0.8 s after the call connection) came while iDrive was
+// still bringing its call screen up and was undone (valinet, car 2026-12-01).
+const char* const kCall="/fs/ram3/nbt-aa-call";
+const long long kCallMenuAfterMs=2500;
+long long g_callStartMs=0,g_callEndMs=0,g_callShowMs=-100000,g_callShowAtMs=0,g_lostSinceMs=0;
+bool g_callUp=false,g_callOverAa=false;
 bool onPdc(void*,const bmw::BasicString<unsigned short>& v){
     cdsLog("sensors.PDCStatus","/fs/ram3/nbt-aa-pdc",v);
     char text[160];cdsText(v,text,sizeof(text));
@@ -434,7 +447,7 @@ void Checker::run() {
     pending=false;
     if(!e||e->stopping||!e->app||e->holdFocused())return;    // BACK only climbed one hold level: nothing to do
     readStatus(&e->running);
-    if(unlink(kLeave)==0){plog("check: leave key");touch(kHidden);return;}
+    if(unlink(kLeave)==0){plog("check: leave key");g_driverLeftMs=now_ms();touch(kHidden);return;}
     if(e->running&&e->holdVisible()){
         // tilt right puts the iDrive focus into the split screen: taken back at once, so a normal tilt right is not noticed
         // in Android Auto; a second tilt within 1.5 s still reaches the split screen menu (user request 2026-11-08: not
@@ -477,6 +490,35 @@ void ShowPoll::run() {
         else{
             e->hold(pdcStep==1?"after MENU -> hold":"after MENU -> hold again");
             pdcStep=pdcStep==1?2:0;pdcAtMs=now+1500;
+        }
+    }
+    {   // iDrive's call screens (see kCall)
+        const bool up=access(kCall,F_OK)==0;
+        if(up!=g_callUp){
+            g_callUp=up;
+            plog(up?"call: connection up":"call: connection gone",0);
+            if(up){
+                g_callStartMs=now;
+                g_callOverAa=running&&(access(kHidden,F_OK)!=0||now-g_aaLeftMs<3000);
+                if(g_callOverAa)plog("call over Android Auto: iDrive's call screens are sent back until 6 s after it",0);
+            }
+            else g_callEndMs=now;
+        }
+        if(running&&!e->holdFocused()){if(!g_lostSinceMs)g_lostSinceMs=now;}
+        else g_lostSinceMs=0;
+        if(g_callShowAtMs&&now>=g_callShowAtMs){g_callShowAtMs=0;touch(kShowRequest);plog("call screen: show request after the MENU",0);}
+        if(g_callOverAa){
+            if(g_driverLeftMs>g_callStartMs){g_callOverAa=false;g_callShowAtMs=0;plog("call screen: the driver chose iDrive",0);}
+            else if(!g_callUp&&now-g_callEndMs>6000){g_callOverAa=false;plog("call screens: over",0);}
+            else if(running&&!g_pdcActive&&g_lostSinceMs&&now-g_lostSinceMs>=kCallMenuAfterMs&&now-g_callShowMs>=3000){
+                g_callShowMs=now;
+                touch(kHidden);   // the call screen is on screen
+                unlink(kLeave);
+                int fd=open("/fs/ram3/nbt-aa-hmi-key",O_WRONLY|O_CREAT|O_TRUNC,0644);
+                if(fd>=0){write(fd,"01\n",3);close(fd);}
+                g_callShowAtMs=now+900;
+                plog("call screen over Android Auto -> MENU to iDrive",0);
+            }
         }
     }
     if(access(kShowRequest,F_OK)==0&&unlink(kShowRequest)==0){

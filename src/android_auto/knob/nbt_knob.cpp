@@ -205,14 +205,21 @@ bool sourceNotification(nbt::most::Client& most, bool set) {
     printf("[Source] notification %s for %04X at 100E: %s\n", set ? "set" : "cleared", me, ok ? "sent" : "FAILED");
     return ok;
 }
-// --- call pause (2026-12-02, not car-tested) ---------------------------------------------------------------------------
+// --- calls (call pause 2026-12-02, debounce and call file from valinet's fork 2026-12-01; not car-tested) ----------------
 // A phone / telephony call shows up in the source table as connection 090 / 093 (onSource). While one is up and the phone is
-// playing (media.state state=2), the phone gets PAUSE (key 127); 2 s after the call is gone it gets PLAY (126), but only if
-// the phone is still paused (state=3), so music the driver stopped or restarted meanwhile is left alone. Only with a running
-// session. NBT_CALL_PAUSE=0 turns it off.
+// playing (media.state state=2), the phone gets PAUSE (key 127). Ringing and talking need not be one unbroken connection
+// (valinet, car 2026-11-20), so the call is over only when the table has had no call connection and no other interrupting
+// connection (not a main source, not our b8) for 2 s; then the phone gets PLAY (126), but only if it is still paused
+// (state=3), so music the driver stopped or restarted meanwhile is left alone. While a call is on, /fs/ram3/nbt-aa-call
+// exists: the HMI plugin sends iDrive's call screen (MENU, then our page again) back to Android Auto. Pause and resume only
+// with a running session; the car's source is not compared (the Apple entry's id is not known here). NBT_CALL_PAUSE=0 turns
+// the pause off (the call file stays).
+const char* const kCallFile = "/fs/ram3/nbt-aa-call";
 bool g_callPause = true;
-bool g_callPaused = false;               // we paused: resume after the call (DSI thread sets, main loop clears)
-volatile long long g_callResumeAt = 0;   // ms (nowMs); 0 = none
+bool g_callActive = false, g_callPaused = false;   // under g_callMx
+long long g_callGoneMs = 0;                        // under g_callMx: the connection left the table (0 = still there)
+pthread_mutex_t g_callMx = PTHREAD_MUTEX_INITIALIZER;   // the table comes on the MOST thread, the timer on main
+bool isCallConnection(unsigned id) { return id == 0x090 || id == 0x093; }
 int mediaState() {                       // 1 stopped, 2 playing, 3 paused, -1 unknown
     char buf[512];
     FILE* f = fopen("/fs/ram3/nbt-aa-native/media.state", "r");
@@ -230,32 +237,59 @@ void phoneKey(unsigned key, const char* what) {
     printf("[Call] %s\n", what);
     forward(line, (size_t)n);
 }
-void onCallChange(bool up) {
-    if (!g_callPause) return;
-    if (up) {
-        g_callResumeAt = 0;
-        if (!g_callPaused && sessionRunning() && mediaState() == 2) {
-            g_callPaused = true;
-            phoneKey(127, "call up while the phone plays: PAUSE");
+// from onSource: call = the call connection's id (-1 none); other = another interrupting connection is in the table
+void callState(int call, bool other) {
+    pthread_mutex_lock(&g_callMx);
+    if (g_callActive) {
+        if (call >= 0 || other) {
+            if (g_callGoneMs) printf("[Call] call still on (connection %03X)\n", call >= 0 ? call : 0xfff);
+            g_callGoneMs = 0;
+        } else if (!g_callGoneMs) {
+            g_callGoneMs = nowMs();
+            printf("[Call] call connection gone: the call is over if it stays gone for 2 s\n");
         }
-    } else if (g_callPaused) {
-        g_callResumeAt = nowMs() + 2000;
+    } else if (call >= 0) {
+        g_callActive = true;
+        g_callGoneMs = 0;
+        if (FILE* cf = fopen(kCallFile, "w")) fclose(cf);
+        const int st = mediaState();
+        if (g_callPause && sessionRunning() && st == 2) {
+            g_callPaused = true;
+            printf("[Call] call (connection %03X): pause the phone until it is over\n", call);
+            phoneKey(127, "PAUSE");
+        } else {
+            printf("[Call] call (connection %03X), phone media state %d: nothing to pause\n", call, st);
+        }
     }
+    pthread_mutex_unlock(&g_callMx);
 }
-void callResumeIfNeeded() {
-    if (!g_callPaused || !g_callResumeAt || nowMs() < g_callResumeAt) return;
-    g_callResumeAt = 0;
-    g_callPaused = false;
-    if (sessionRunning() && mediaState() == 3) phoneKey(126, "call over: PLAY");
-    else printf("[Call] call over: no resume (session gone or the phone is not paused)\n");
+// main thread: the call connection has stayed gone for 2 s
+void callIfNeeded() {
+    pthread_mutex_lock(&g_callMx);
+    if (g_callActive && g_callGoneMs && nowMs() - g_callGoneMs >= 2000) {
+        g_callActive = false;
+        g_callGoneMs = 0;
+        unlink(kCallFile);
+        const int st = mediaState();
+        if (g_callPaused) {
+            g_callPaused = false;
+            if (sessionRunning() && st == 3) phoneKey(126, "call over: PLAY");
+            else printf("[Call] call over: no resume (phone media state %d, session %s)\n", st, sessionRunning() ? "running" : "gone");
+        } else {
+            printf("[Call] call over\n");
+        }
+    }
+    pthread_mutex_unlock(&g_callMx);
 }
 void onSource(const nbt::most::View& m, void*) {
     if (m.fkt != 0xC03 || m.len < 2) return;
     int s = -2, call = -1;
+    bool interrupting = false;      // another interrupting connection (not a main source, not our b8)
     for (size_t i = 2; i + 2 < (size_t)m.len && i < 2 + 3 * 8; i += 3) {
         const unsigned id = (unsigned)m.data[i] << 8 | m.data[i + 1];
         if (s == -2 && isMainSource(id)) s = (int)id;
-        if (call < 0 && (id == 0x090 || id == 0x093)) call = (int)id;
+        if (call < 0 && isCallConnection(id)) call = (int)id;
+        if (!isMainSource(id) && id != 0xb8) interrupting = true;
     }
     static uint8_t lastTable[24];
     static size_t lastLen = 0;
@@ -271,8 +305,8 @@ void onSource(const nbt::most::View& m, void*) {
     if ((call >= 0) != (lastCall >= 0)) {
         printf("[Source] call connection %s%03X\n", call >= 0 ? "up: " : "gone: ", (unsigned)(call >= 0 ? call : lastCall));
         lastCall = call;
-        onCallChange(call >= 0);
     }
+    callState(call, interrupting);                 // every table, also an unchanged one: the call timer needs it
     if (s == g_lastSource) return;
     printf("[Source] %02X -> %02X\n", g_lastSource < 0 ? 0xFF : g_lastSource, s < 0 ? 0xFF : s);
     g_lastSource = s;
@@ -362,18 +396,23 @@ void onMuteKey(const nbt::most::View& m, void*) {
 void onVolume(const nbt::most::View& m, void*) {
     static unsigned long n = 0;
     if (m.len < 5) return;
-    const unsigned level = be16(m.data + 1), max = be16(m.data + 3);
+    // during a call (valinet, car 2026-12-01) the keys set the telephone volume: 01 00 3d 19 64 = type, level (2 bytes),
+    // kind (00 entertainment, 19 only seen in calls: the telephone), maximum (1 byte); read as 16 bits the maximum was 6500
+    const unsigned level = be16(m.data + 1), kind = m.data[3], max = m.data[4] ? m.data[4] : 100;
+    const unsigned type = kind == 0 ? 1 : kind == 0x19 ? 2 : 0x100 + kind;
     if (level == 0 && nowMs() - g_muteKeyAt < 1000) g_muted = true;
     else if (level > 0) g_muted = false;
     char line[64], tmp[64];
-    const int k = snprintf(line, sizeof(line), "%lu %u %u %d %u\n", ++n, level, max, g_muted ? 1 : 0, m.data[0]);
+    const int k = snprintf(line, sizeof(line), "%lu %u %u %d %u\n", ++n, level, max, g_muted ? 1 : 0, type);
     snprintf(tmp, sizeof(tmp), "%s.tmp", kVolumeFile);
     const int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0) return;
     const bool ok = write(fd, line, (size_t)k) == k;
     close(fd);
     if (ok) rename(tmp, kVolumeFile);
-    if (n <= 20) printf("[Volume] %u of %u%s (type %u)\n", level, max, g_muted ? ", muted" : "", m.data[0]);
+    if (n <= 20 || (kind && n <= 200))
+        printf("[Volume] %u of %u%s (%02x %02x: %s)\n", level, max, g_muted ? ", muted" : "", m.data[0], kind,
+               type == 1 ? "entertainment" : type == 2 ? "telephone" : "other");
 }
 
 // main loop: (re-)register whenever the link comes up
@@ -381,7 +420,7 @@ void sourceIfNeeded(nbt::most::Client& most, bool& subscribed) {
     if (!g_sourceLog) return;
     if (most.state() != nbt::most::kUp) subscribed = false;
     else if (!subscribed) subscribed = sourceNotification(most, true);   // answered at once with the current table
-    callResumeIfNeeded();
+    callIfNeeded();
 }
 // main loop: BACK held long enough with the picture not on screen -> show request (once per press)
 void holdBackIfNeeded() {
