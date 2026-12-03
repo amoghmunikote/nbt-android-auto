@@ -950,11 +950,11 @@ int main(int argc, char** argv)
     if (!access("nbt_knob", X_OK) && (!mkfifo("input.fifo", 0600) || errno == EEXIST)) {
         char* args[] = {"./nbt_knob", 0};
         /* steering-wheel voice button (valinet's fork): a long press starts the Google Assistant / Siri while the picture
-         * is on screen (Android Auto: the car's microphone goes to the phone, aa_mic; CarPlay: cp_mic); a short press stays
+         * is on screen (Android Auto: the car's microphone goes to the phone, aa_mic); a short press stays
          * with BMW's voice control. NBT_PTT_ASSISTANT=0 leaves the long press to iDrive too. */
         setenv("NBT_PTT_ASSISTANT", "1", 0);
         /* The package file com-call: the COM hard key goes to the phone as CALL (5, or the number in the file) instead of staying
-         * with iDrive's phone menu. CarPlay: nbt_carplay sends the telephony hook switch (answer). Off by default. */
+         * with iDrive's phone menu. Off by default. */
         {
             FILE* cf = fopen("com-call", "r");
             char kc[16];

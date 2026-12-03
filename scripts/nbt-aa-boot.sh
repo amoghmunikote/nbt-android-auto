@@ -70,7 +70,7 @@ rm -f $R/decoder.30fps $R/bg-focus $R/pdc-release
 if test -e $P/decoder.30fps; then touch $R/decoder.30fps; fi
 if test -e $P/pdc-release; then touch $R/pdc-release; echo 'video: pdc-release (our stream is closed during the parking assistant and built again afterwards)'; fi
 if test -e $P/bg-focus; then touch $R/bg-focus; echo 'video: bg-focus (no decoding while the picture is hidden)'; fi
-# COM hard key -> CALL key code to the phone (CarPlay: answer; $P/com-call may hold another key code), off by default
+# COM hard key -> CALL key code to the phone ($P/com-call may hold another key code), off by default
 rm -f $R/com-call
 if test -e $P/com-call; then cp $P/com-call $R/com-call; fi
 rm -f $R/wal.args $R/shadow.path

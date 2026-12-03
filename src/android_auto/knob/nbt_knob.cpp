@@ -237,7 +237,9 @@ void onSource(const nbt::most::View& m, void*) {
     }
 }
 // --- prompts while another source than the Apple entry plays (valinet's fork, car-tested there with nbt_key) ---------------
-// nbt_carplay (cp_audio.c; only with the package file apple-source, see native_service) writes prompt sound into io-amp
+// NOTE (2026-11-29): the only writer of kPromptReq / kVoice / kAuxFile was nbt_carplay (removed with CarPlay). Nothing creates
+// them now, so promptRouteIfNeeded never builds b8. Kept until it can be removed and checked in a car.
+// nbt_carplay (cp_audio.c; only with the package file apple-source, see native_service) wrote prompt sound into io-amp
 // input_stereo_3 and creates /fs/ram3/nbt-aa-prompt while a prompt waits. Here connection b8 (the browser: interrupting,
 // it mutes the main source and plays input_stereo_3) is built through the source master 100E (ConnectionMaster fkt 053
 // BuildHighSyncConnection, 054 Remove...), kPromptReady is written when 100E has built it, and b8 is removed (054) when
@@ -305,9 +307,9 @@ void promptRouteIfNeeded(nbt::most::Client& most) {
     }
 }
 // --- steering wheel: phone button, and the roller while our sound plays on f6 (ported from valinet's fork, car 2026-11-23 / 27) ---
-// MOST 15/02: fkt 400 phone button (01 pressed, 00 released; a copy per HMI receiver) -> key 79 (HEADSETHOOK): CarPlay answers / ends
-// over its telephony HID (cp_input.c), Android Auto gets the key too. fkt C30 roller (80 up, 7e down, 7f rest), fkt C31 roller push
-// (01 pressed, 00 released). With sound on f6 (usb-sound.f6, CarPlay over USB) f6 has no stock key handling, so while the file
+// MOST 15/02: fkt 400 phone button (01 pressed, 00 released; a copy per HMI receiver) -> key 79 (HEADSETHOOK), sent to the phone.
+// fkt C30 roller (80 up, 7e down, 7f rest), fkt C31 roller push
+// (01 pressed, 00 released). With sound on f6 (usb-sound.f6) f6 has no stock key handling, so while the file
 // kRollerFile exists (native_service writes the source id) and the car is on that source: up = 88 previous, down = 87 next,
 // push = 85 play / pause (NBT_WHEEL_UP / NBT_WHEEL_DOWN / NBT_WHEEL_PUSH change the codes). On the iPod path the iPod entry has the
 // roller as before: nothing is sent then. NBT_WHEEL=0 turns the whole handler off.

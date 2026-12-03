@@ -247,7 +247,7 @@ void roundabout(double exitDeg, const std::string& others = "") {
     polyline(inl, 2);
     std::vector<Pt> inr; inr.push_back(P(116 + kHalf, Y(172))); inr.push_back(P(116 + kHalf, Y(116) + 24 * kStretch));
     polyline(inr, 2);
-    // the roundabout's other exits (CarPlay, nav.state exits=): short stubs, so the arrow's exit can be counted
+    // the roundabout's other exits (nav.state exits=): short stubs, so the arrow's exit can be counted
     for (size_t i = 0; i < others.size();) {
         const double d = 180.0 - atof(others.c_str() + i);
         V a = atS(c, d, 24), b = atS(c, d, 34);

@@ -14,7 +14,6 @@ boot.sh (scripts/nbt-aa-boot.sh, started by the HMI plugin 15 s after the HMI)
  │   ├─ nbt_decoder ........... annexb.fifo ▶ the head unit's video interface, 1280x480 (started once, kept)
  │   └─ per session:
  │       ├─ oneplus_native --switch-aa      phone ▶ Android Open Accessory mode
- │       ├─ nbt_carplay                     an iPhone instead: the whole CarPlay session, same FIFOs and state files
  │       ├─ (with decoder.off: fifo_http, decode_runner ▶ NmeCmdLine and nbt_hwvideo, the stock player path)
  │       └─ oneplus_native --capture-video  the Android Auto session:
  │             USB ▶ TLS/protocol (NBT-AAD core) ▶ H.264 ▶ annexb.fifo
@@ -26,7 +25,7 @@ boot.sh (scripts/nbt-aa-boot.sh, started by the HMI plugin 15 s after the HMI)
  │   ├─ nbt_ipod_tap .......... in front of the Bluetooth audio driver: phone counts as Apple device, sound = nbt_aa_wms
  │   └─ nbt_aa_ipod ........... Apple driver stand-in: titles, cover, length, skip keys (from media.state)
  └─ nbt_cluster ............... nav.state ▶ instrument cluster (MOST HUDTerminal): arrow, distance, street, shields
-libNbtAndroidAuto.so (HMI plugin) ▶ menu entry, status page (reads /fs/ram3/nbt-aa-state), decoder and restart buttons
+libNbtAndroidAuto.so (HMI plugin) ▶ menu entry, status page (reads /fs/ram3/nbt-aa-state), restart buttons
  └─ nbt_reset ................. "Restart NBT": diagnostic reset of the head unit through the car's gateway
 ```
 
@@ -40,7 +39,6 @@ Runtime directory: `/fs/ram3/nbt-aa-native` (RAM). Installed package: `/var/opt/
 | `native_service` | `android_auto/nbt_native_service.c` | Start here: the file header explains the whole session flow and the mode files. |
 | `oneplus_native` | `android_auto/oneplus_aoa.c` (main, USB/AOA), `android_auto/tls_usb_probe.cpp` (TLS over USB), `android_auto/aa_video_capture.cpp` (session glue: video queue, controller input, navigation), `android_auto/aa_cryptor_mbedtls.cpp` + the NBT-AAD core | Built with `-DNBT_AA_TLS_HANDSHAKE -DNBT_AA_CAPTURE`. |
 | `nbt_decoder` | `android_auto/decoder/nbt_decoder.c`, `decoder/nbt_hwdec.h`, FFmpeg 2.8.22 | GPLv3, from valinet's fork. Background: [docs/DECODER.md](../docs/DECODER.md). |
-| `nbt_carplay` | `carplay/` | GPLv3, from valinet's fork. Background: [docs/CARPLAY.md](../docs/CARPLAY.md). |
 | `nbt_reset` | `idrive/reboot/nbt_reset.c` | GPLv3, from valinet's fork. [idrive/reboot/README.md](idrive/reboot/README.md). |
 | `fifo_http` | `android_auto/nbt_fifo_http.c` | Stock player path only (`decoder.off`). |
 | `decode_runner` | `android_auto/nbt_decode_runner.c` | Stock player path only. Explains the NmeCmdLine options and why decoding stays in software there. |

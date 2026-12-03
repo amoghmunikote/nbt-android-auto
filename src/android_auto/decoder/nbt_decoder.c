@@ -1302,7 +1302,7 @@ static void box_take(void)
 }
 
 /* ---- the volume popup (user 2026-11-27) ----
- * iDrive's own volume popup is behind Android Auto's / CarPlay's picture, so ours is drawn into it: the stock look
+ * iDrive's own volume popup is behind Android Auto's picture, so ours is drawn into it: the stock look
  * (photo of the car's screen, the user's, 2026-11-27: a dark translucent panel with a light top edge, a speaker, a
  * dark bar with a light outline and a cream fill with a bright end, below it the audio's name: "Entertainment"
  * (user 2026-11-27) where the photo had "Navigation"). 604 x 84, centred, its middle at 2/3 of the height. Sizes

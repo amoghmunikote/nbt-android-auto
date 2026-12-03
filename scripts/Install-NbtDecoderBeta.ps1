@@ -3,9 +3,9 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\Install-NbtDecoderBeta.ps1 install -Source build\qnx-build-<time>\programs
 #   powershell -ExecutionPolicy Bypass -File scripts\Install-NbtDecoderBeta.ps1 remove
 # install: native_service, boot.sh and, if it is in -Source, oneplus_native change in the package (the old ones are kept as
-#          *.pre-decoder); new are nbt_decoder and, if it is in -Source, nbt_carplay. Nothing running is touched; active
+#          *.pre-decoder); new is nbt_decoder. Nothing running is touched; active
 #          after the next start of the head unit.
-# remove:  the kept files come back; nbt_decoder, nbt_carplay and their switches are deleted.
+# remove:  the kept files come back; nbt_decoder and its switches are deleted.
 # page:    the beta's Android Auto page (restart button, decoder button; no picture modes): plugin library, page XML and
 #          texts from -Source <folder made by src\idrive\make_aa_entry_resources.py with libNbtAndroidAuto.so in it>;
 #          the old three files are kept as *.pre-decoder. Active after the next start of the head unit.
@@ -18,7 +18,7 @@ $py = if ($env:NBT_PYTHON) { $env:NBT_PYTHON } else { 'python' }
 $req = Join-Path $root 'tools\nbt_request.py'
 $P = '/var/opt/hmi/data/rw/NbtAndroidAutoRT'
 if ($Step -eq 'remove') {
-    & $py $req "cd $P && test -f native_service.pre-decoder -a -f boot.sh.pre-decoder && mv native_service.pre-decoder native_service && mv boot.sh.pre-decoder boot.sh && { test ! -f oneplus_native.pre-decoder || mv oneplus_native.pre-decoder oneplus_native; } && rm -f nbt_decoder nbt_carplay decoder.off decoder.hw decoder.args carplay.off carplay.args && echo REMOVED" --timeout 60
+    & $py $req "cd $P && test -f native_service.pre-decoder -a -f boot.sh.pre-decoder && mv native_service.pre-decoder native_service && mv boot.sh.pre-decoder boot.sh && { test ! -f oneplus_native.pre-decoder || mv oneplus_native.pre-decoder oneplus_native; } && rm -f nbt_decoder decoder.off decoder.hw decoder.args carplay.off carplay.args && echo REMOVED" --timeout 60
     if ($LASTEXITCODE -ne 0) { throw 'remove failed (no *.pre-decoder files in the package?)' }
     return
 }
@@ -52,7 +52,7 @@ if ($Step -eq 'page') {
     Write-Host 'Done. Active after the next start of the head unit.'
     return
 }
-$names = @('nbt_decoder', 'native_service') + @('oneplus_native', 'nbt_carplay' | Where-Object { Test-Path (Join-Path $Source $_) })
+$names = @('nbt_decoder', 'native_service') + @('oneplus_native' | Where-Object { Test-Path (Join-Path $Source $_) })
 foreach ($name in $names) {
     $local = Join-Path $Source $name
     $size = (Get-Item $local).Length
