@@ -205,6 +205,50 @@ bool sourceNotification(nbt::most::Client& most, bool set) {
     printf("[Source] notification %s for %04X at 100E: %s\n", set ? "set" : "cleared", me, ok ? "sent" : "FAILED");
     return ok;
 }
+// --- call pause (2026-12-02, not car-tested) ---------------------------------------------------------------------------
+// A phone / telephony call shows up in the source table as connection 090 / 093 (onSource). While one is up and the phone is
+// playing (media.state state=2), the phone gets PAUSE (key 127); 2 s after the call is gone it gets PLAY (126), but only if
+// the phone is still paused (state=3), so music the driver stopped or restarted meanwhile is left alone. Only with a running
+// session. NBT_CALL_PAUSE=0 turns it off.
+bool g_callPause = true;
+bool g_callPaused = false;               // we paused: resume after the call (DSI thread sets, main loop clears)
+volatile long long g_callResumeAt = 0;   // ms (nowMs); 0 = none
+int mediaState() {                       // 1 stopped, 2 playing, 3 paused, -1 unknown
+    char buf[512];
+    FILE* f = fopen("/fs/ram3/nbt-aa-native/media.state", "r");
+    if (!f) return -1;
+    const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    const char* p = strstr(buf, "state=");
+    return p ? atoi(p + 6) : -1;
+}
+void phoneKey(unsigned key, const char* what) {
+    char line[48];
+    const int n = snprintf(line, sizeof(line), "K %u 1\nK %u 0\n", key, key);
+    if (n <= 0 || n >= (int)sizeof(line)) return;
+    printf("[Call] %s\n", what);
+    forward(line, (size_t)n);
+}
+void onCallChange(bool up) {
+    if (!g_callPause) return;
+    if (up) {
+        g_callResumeAt = 0;
+        if (!g_callPaused && sessionRunning() && mediaState() == 2) {
+            g_callPaused = true;
+            phoneKey(127, "call up while the phone plays: PAUSE");
+        }
+    } else if (g_callPaused) {
+        g_callResumeAt = nowMs() + 2000;
+    }
+}
+void callResumeIfNeeded() {
+    if (!g_callPaused || !g_callResumeAt || nowMs() < g_callResumeAt) return;
+    g_callResumeAt = 0;
+    g_callPaused = false;
+    if (sessionRunning() && mediaState() == 3) phoneKey(126, "call over: PLAY");
+    else printf("[Call] call over: no resume (session gone or the phone is not paused)\n");
+}
 void onSource(const nbt::most::View& m, void*) {
     if (m.fkt != 0xC03 || m.len < 2) return;
     int s = -2, call = -1;
@@ -227,6 +271,7 @@ void onSource(const nbt::most::View& m, void*) {
     if ((call >= 0) != (lastCall >= 0)) {
         printf("[Source] call connection %s%03X\n", call >= 0 ? "up: " : "gone: ", (unsigned)(call >= 0 ? call : lastCall));
         lastCall = call;
+        onCallChange(call >= 0);
     }
     if (s == g_lastSource) return;
     printf("[Source] %02X -> %02X\n", g_lastSource < 0 ? 0xFF : g_lastSource, s < 0 ? 0xFF : s);
@@ -396,6 +441,7 @@ void sourceIfNeeded(nbt::most::Client& most, bool& subscribed) {
     if (!g_sourceLog) return;
     if (most.state() != nbt::most::kUp) subscribed = false;
     else if (!subscribed) subscribed = sourceNotification(most, true);   // answered at once with the current table
+    callResumeIfNeeded();
 }
 // main loop: BACK held long enough with the picture not on screen -> show request (once per press)
 void holdBackIfNeeded() {
@@ -665,6 +711,7 @@ int main(int argc, char** argv) {
     if (!most.addRoute(0xE5, 0x01, 0xC20, 0xC, &onC20, NULL)) printf("[Knob] no room for the controller key route\n");
     if (!most.addRoute(0xE5, 0x0F, 0xC06, 0xC, &onE5Periodic, NULL)) printf("[Knob] no room for the HMI address route\n");
     g_sourceLog = !(getenv("NBT_SOURCE_LOG") && getenv("NBT_SOURCE_LOG")[0] == '0');
+    g_callPause = !(getenv("NBT_CALL_PAUSE") && getenv("NBT_CALL_PAUSE")[0] == '0');
     if (g_sourceLog && !most.addRoute(0x03, 0x00, 0xC03, 0xC, &onSource, NULL)) printf("[Knob] no room for the audio source route\n");
     g_wheelF6On = !(getenv("NBT_WHEEL") && getenv("NBT_WHEEL")[0] == '0');
     g_wheelUp = wheelCode("NBT_WHEEL_UP", 0); g_wheelDown = wheelCode("NBT_WHEEL_DOWN", 0); g_wheelPush = wheelCode("NBT_WHEEL_PUSH", 85);

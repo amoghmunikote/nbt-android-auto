@@ -25,6 +25,7 @@
 // the HUD mode below (car 2026-11-30, see car-docs HUD.md); anything else keeps the 6WB drawing.
 // usage: nbt_cluster [--seconds N] [--no-hud]      Needs LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib (DSI library).
 #include "most/client.hpp"
+#include "translit_iso.hpp"
 #include <ctype.h>
 #include <math.h>
 #include <pthread.h>
@@ -147,22 +148,8 @@ void bar(int value) {
     b.push_back(0); b.push_back(0); b.push_back((uint8_t)(value >> 8)); b.push_back((uint8_t)value);   // i32 value
     b.push_back(2); send(0x227, b);
 }
-// UTF-8 -> ISO-8859-15 (Latin-1 range directly, the euro sign, everything else '?')
-std::string toIso(const std::string& s) {
-    std::string o;
-    for (size_t i = 0; i < s.size();) {
-        unsigned char c = (unsigned char)s[i];
-        if (c < 0x80) { o += (char)c; ++i; continue; }
-        unsigned cp = 0; size_t n = 0;
-        if ((c & 0xE0) == 0xC0) { cp = c & 0x1F; n = 2; } else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; n = 3; }
-        else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; n = 4; } else { ++i; continue; }
-        if (i + n > s.size()) break;
-        for (size_t k = 1; k < n; ++k) cp = (cp << 6) | ((unsigned char)s[i + k] & 0x3F);
-        i += n;
-        if (cp >= 0xA0 && cp <= 0xFF) o += (char)cp; else if (cp == 0x20AC) o += (char)0xA4; else o += '?';
-    }
-    return o;
-}
+// toIso: UTF-8 -> ISO-8859-15 with transliteration of Cyrillic / Greek and mark-less Latin (translit_iso.hpp)
+using nbt::toIso;
 void text(unsigned inst, const std::string& iso) {
     std::vector<uint8_t> b; put16(b, inst); b.push_back(1);          // 01 = ISO-8859-15 (car-verified, umlauts ok)
     for (size_t i = 0; i < iso.size(); ++i) b.push_back((uint8_t)iso[i]);
