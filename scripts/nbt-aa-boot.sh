@@ -126,6 +126,10 @@ if test -n "$IAP"; then (sh $P/iap.sh </dev/null >/dev/null 2>&1 &); echo 'ipod 
 # Android Auto turn-by-turn in the instrument cluster (arrow, distance, street, road shield, lanes; nbt_cluster draws only
 # while the phone guides and yields to the iDrive navigation). Disable: touch $P/cluster-off
 if test -f $P/nbt_cluster -a ! -e $P/cluster-off; then
+  # HUD mode (6WA cluster with head-up display) is the default: nbt_cluster reads the file $P/hud, and an install wipes the
+  # package folder's flag files, so it is made here on every boot (car 2026-12-04: after an update the HUD stayed empty).
+  # Opt out for a 6WB / FPK cluster: touch $P/hud-off
+  if test -e $P/hud-off; then rm -f $P/hud; else touch $P/hud; fi
   # stop a running copy first: a running binary cannot be overwritten (car 2026-11-10: "cp: Resource busy")
   slay nbt_cluster 2>/dev/null
   sleep 1
