@@ -217,6 +217,7 @@ bool sourceNotification(nbt::most::Client& most, bool set) {
 const char* const kCallFile = "/fs/ram3/nbt-aa-call";
 bool g_callPause = true;
 bool g_callActive = false, g_callPaused = false;   // under g_callMx
+int g_callPauseSource = -1;                        // under g_callMx: the main source when we paused the phone
 long long g_callGoneMs = 0;                        // under g_callMx: the connection left the table (0 = still there)
 pthread_mutex_t g_callMx = PTHREAD_MUTEX_INITIALIZER;   // the table comes on the MOST thread, the timer on main
 bool isCallConnection(unsigned id) { return id == 0x090 || id == 0x093; }
@@ -255,6 +256,7 @@ void callState(int call, bool other) {
         const int st = mediaState();
         if (g_callPause && sessionRunning() && st == 2) {
             g_callPaused = true;
+            g_callPauseSource = g_lastSource;
             printf("[Call] call (connection %03X): pause the phone until it is over\n", call);
             phoneKey(127, "PAUSE");
         } else {
@@ -262,6 +264,23 @@ void callState(int call, bool other) {
         }
     }
     pthread_mutex_unlock(&g_callMx);
+}
+// The driver acted (controller key) or the car's main source changed while we hold the phone paused: it is the driver's
+// choice now, so the call's end no longer resumes the music (idea from mbalous's interruption tracking: pause ownership
+// ends on a user action or a source change). The call file and the 2 s timer are not touched.
+void callDropOwnership(const char* why) {
+    pthread_mutex_lock(&g_callMx);
+    if (g_callPaused) {
+        g_callPaused = false;
+        printf("[Call] %s while the phone is paused by us: it will not be resumed after the call\n", why);
+    }
+    pthread_mutex_unlock(&g_callMx);
+}
+bool callPausedBySource(int source) {          // the main source is no longer the one we paused on
+    pthread_mutex_lock(&g_callMx);
+    const bool lost = g_callPaused && source != g_callPauseSource;
+    pthread_mutex_unlock(&g_callMx);
+    return lost;
 }
 // main thread: the call connection has stayed gone for 2 s
 void callIfNeeded() {
@@ -307,7 +326,30 @@ void onSource(const nbt::most::View& m, void*) {
         lastCall = call;
     }
     callState(call, interrupting);                 // every table, also an unchanged one: the call timer needs it
+    // Our route (usb-sound, connection b8) vanished from the table while audioconn still has it built (sound gone after
+    // reverse gear and other interruptions, idea from adityadroid's fork) and nothing else holds the sound (no call, no
+    // interrupting connection): the session builds it again (aa_audio::poll). At most every 5 s; b8 route only.
+    {
+        static long long lastLost = -100000;
+        bool b8 = false;
+        for (size_t i = 2; i + 2 < (size_t)m.len && i < 2 + 3 * 8; i += 3)
+            if (((unsigned)m.data[i] << 8 | m.data[i + 1]) == 0xb8) b8 = true;
+        bool builtB8 = false;                          // audioconn wrote the id it built ("0xb8") into audio-route.built
+        if (!b8 && call < 0 && !interrupting && nowMs() - lastLost >= 5000)
+            if (FILE* bf = fopen("/fs/ram3/nbt-aa-native/audio-route.built", "r")) {
+                char t[32] = {0};
+                if (fgets(t, sizeof(t), bf)) builtB8 = strtoul(t, 0, 0) == 0xb8;
+                fclose(bf);
+            }
+        if (builtB8 && access("/fs/ram3/nbt-aa-native/aa-usb-sound", F_OK) == 0 && sessionRunning()) {
+            lastLost = nowMs();
+            if (FILE* f = fopen("/fs/ram3/nbt-aa-native/route-lost", "w")) fclose(f);
+            printf("[Source] connection b8 gone from the table while built: asking the session to build it again
+");
+        }
+    }
     if (s == g_lastSource) return;
+    if (callPausedBySource(s)) callDropOwnership("main source changed");
     printf("[Source] %02X -> %02X\n", g_lastSource < 0 ? 0xFF : g_lastSource, s < 0 ? 0xFF : s);
     g_lastSource = s;
     if (FILE* f = fopen("/fs/ram3/nbt-aa-source", "w")) {
@@ -438,6 +480,7 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
     char line[48];
     int n;
     const bool ownKey = nowMs() < g_ownC20Until;   // a key we sent to iDrive ourselves (sendHmiKey) comes back here
+    if (ev.down && !ev.cancel && !ownKey) callDropOwnership("driver pressed a controller key");
     // "Hold BACK to show": BACK down with the picture not on screen while a session runs starts the timer
     // (holdBackIfNeeded); the release of a BACK that has shown the picture is not forwarded to the phone
     if (ev.keycode == nbt::AAK_BACK && ev.kind == 1) {

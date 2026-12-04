@@ -12,6 +12,7 @@
 #include "audio/config.hpp"
 #include "audio/mic_uplink.hpp"
 #include <stdio.h>
+#include <unistd.h>
 
 namespace {
 
@@ -73,6 +74,14 @@ bool setup(nbt::AASession& session)
            cfg.conn ? "" : " (not routed: plays only if the car already listens to input_stereo_3)",
            cfg.defer_acks ? "once played" : "on arrival", cfg.underflow_reports ? "on" : "off");
     return true;
+}
+
+void poll()
+{
+    // nbt_knob saw connection b8 vanish from the car's table (reverse gear, other interruptions): build it again
+    if (!g_audio || unlink("/fs/ram3/nbt-aa-native/route-lost") != 0)
+        return;
+    g_audio->refocus("car dropped the audio connection");
 }
 
 void shutdown()

@@ -1259,6 +1259,8 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         // The decoder needs a key frame (restarted decoder, or frames were dropped): the phone sends one when it gets the
         // screen back, so the video focus goes NATIVE and 0.3 s later PROJECTED again. Repeated every 1.5 s until the key
         // frame is through; after 25 s without success the session ends the old way.
+        if (!bye_until && c.live && usb_audio)
+            aa_audio::poll();
         if (!bye_until && c.live && now_ms() >= next_night_check) {
             next_night_check = now_ms() + 1000;
             const int n = car_night();

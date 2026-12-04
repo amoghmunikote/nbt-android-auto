@@ -71,7 +71,7 @@ static long long ms(void)
  * radio while it is built). No title, cover or skip keys in iDrive in this mode, the iPod entry is not offered for it
  * (nbt_ipod_tap looks at aa-usb-sound). Back to the normal path for a session when:
  *   bt-audio              the user's switch (boot.sh copies it from the package directory)
- *   audio-route.failed    the last route build was refused / not answered (RAM: until the next reboot)
+ *   audio-route.failed    the last route build was refused / not answered (RAM; informational, every session tries again)
  *   no audioconn / liba2i_client.so on this NBT
  * Variant: the package file usb-sound.f6 builds connection 0xf6 (a main source, built without a medium, A2I
  * input_stereo_1: valinet, car-tested on an F30) instead of 0xb8: the car switches to it like to a source and keeps
@@ -97,8 +97,8 @@ static void set_audio_mode(void)
         why = "no usb-sound file";
     else if (!access("bt-audio", F_OK))
         why = "bt-audio switch";
-    else if (!access("audio-route.failed", F_OK))
-        why = "audio route failed earlier (audio-route.failed)";
+    /* audio-route.failed no longer switches the rest of the boot to the normal path (car 2026-11-22, adityadroid): shortly
+     * after boot the car refuses connection b8 (MOST ERROR 42) and a later build is granted, so every session tries again */
     else if (access("audioconn", X_OK))
         why = "no audioconn program";
     else if (access("/opt/sys/lib/liba2i_client.so", F_OK))
@@ -122,7 +122,7 @@ static void set_audio_mode(void)
     setenv("NBT_BROWSER_CONN", use_f6 ? "0xf6" : "0xb8", 1);
     setenv("NBT_A2I_ENDPOINT", use_f6 ? "input_stereo_1" : "input_stereo_3", 1);
     setenv("NBT_AUDIOCONN", RUNTIME_DIR "/audioconn", 1);
-    setenv("NBT_AUDIOCONN_RETRIES", "2", 1); /* a car that refuses the route goes back to the normal path from the next session */
+    setenv("NBT_AUDIOCONN_RETRIES", "6", 1); /* the audio code's own schedule, ~56 s: long enough for the car's audio system to settle after boot */
     unsetenv("NBT_AA_AUDIO_FIFO"); /* the session's own FIFO path (nbt_a2i_play / nbt_aa_wms) is not used */
     close(open(RUNTIME_DIR "/aa-usb-sound", O_WRONLY | O_CREAT, 0644));
     audio_conn = use_f6 ? 0xf6 : 0xb8;

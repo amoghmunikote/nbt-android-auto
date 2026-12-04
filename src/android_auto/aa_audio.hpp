@@ -23,6 +23,8 @@ namespace aa_audio {
 bool setup(nbt::AASession& session);
 // After session.stop() (the session thread has ended): ends the session for the backend and shuts it down.
 void shutdown();
+// Main loop thread: rebuilds the audio connection when nbt_knob flagged it as dropped by the car (route-lost).
+void poll();
 
 } // namespace aa_audio
 

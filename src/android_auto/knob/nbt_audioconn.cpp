@@ -24,8 +24,8 @@
 //
 // State files in the runtime directory (RAM, gone after a reboot):
 //   audio-route.built    a build was granted and no remove has been granted since (native_service cleans up with it)
-//   audio-route.failed   the last build was refused or not answered: native_service keeps Bluetooth audio for the next
-//                        sessions until the next reboot (or until the file is removed)
+//   audio-route.failed   the last build was refused or not answered (informational: since 2026-12-03 native_service tries
+//                        again every session, the car refuses the route shortly after boot and grants it later)
 // Needs no LD_LIBRARY_PATH: the DSI library is opened by absolute path (ref/dsi_client.cpp).
 #include "most/client.hpp"
 #include "most/connmaster.hpp"
