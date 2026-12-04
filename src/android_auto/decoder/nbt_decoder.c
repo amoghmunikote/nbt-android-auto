@@ -417,6 +417,10 @@ static pthread_t g_display;
 static int g_display_started;
 /* pdc-release: the display thread leaves the car stream alone while it is closed (under g_box.lock) */
 static volatile int g_pause_req, g_display_parked;
+/* 1 while the picture is hidden (parking assistant, camera, another page): no picture counts for the window until it is back, so the
+ * window is shown again only after a fresh picture was posted (car 2026-12-04: shown with an old picture, the window server asserted
+ * on window 1024 right after the camera: buf count 3, buf last 2, buf curr 0) */
+static volatile int g_cam_hidden;
 static int g_quiesce = -1;          /* package file bg-focus: -1 not read yet */
 static int g_pdc_release = -1;      /* package file pdc-release (see pdc_policy) */
 static int g_released;              /* our car stream is closed for the reversing camera */
@@ -1383,6 +1387,9 @@ static void window_policy(void)
 {
     pdc_policy();
     const long long now = now_ms();
+    g_cam_hidden = access(HIDDEN_FILE, F_OK) == 0;
+    if (g_cam_hidden)
+        g_win.last_picture = 0;   /* shown again only after a picture that was posted once the picture is back */
     /* a picture of this session first: the stream still holds the previous session's last one */
     int show = g_win.last_picture && access(HIDDEN_FILE, F_OK) != 0 && session_running(now) && !debug_interaction(now);
     if (show && g_opt.stale_ms && now - g_win.last_picture >= g_opt.stale_ms) {
@@ -1750,7 +1757,8 @@ static void picture_out(const AVFrame* f)
         const long long now = now_ms();
         if (g_win.last_picture && now - g_win.last_picture >= 1000)
             say("decoder: %lld ms without a picture%s", now - g_win.last_picture, g_win.stale_said ? ", shown again" : "");
-        g_win.last_picture = now;
+        if (!g_cam_hidden)
+            g_win.last_picture = now;
         g_win.stale_said = 0;
         struct picture* p = &g_box.pic[g_box.writing];
         av_frame_unref(p->hw);   /* its surface may be decoded into again */
@@ -1790,7 +1798,8 @@ static void picture_out(const AVFrame* f)
     const long long now = now_ms();
     if (g_win.last_picture && now - g_win.last_picture >= 1000)
         say("decoder: %lld ms without a picture%s", now - g_win.last_picture, g_win.stale_said ? ", shown again" : "");
-    g_win.last_picture = now;
+    if (!g_cam_hidden)
+        g_win.last_picture = now;
     g_win.stale_said = 0;
     struct picture* p = &g_box.pic[g_box.writing];
     to_nv12(f, p);
