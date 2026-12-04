@@ -344,8 +344,7 @@ void onSource(const nbt::most::View& m, void*) {
         if (builtB8 && access("/fs/ram3/nbt-aa-native/aa-usb-sound", F_OK) == 0 && sessionRunning()) {
             lastLost = nowMs();
             if (FILE* f = fopen("/fs/ram3/nbt-aa-native/route-lost", "w")) fclose(f);
-            printf("[Source] connection b8 gone from the table while built: asking the session to build it again
-");
+            printf("[Source] connection b8 gone from the table while built: asking the session to build it again\n");
         }
     }
     if (s == g_lastSource) return;
