@@ -92,8 +92,8 @@ static void set_audio_mode(void)
         snprintf(saved_fifo, sizeof(saved_fifo), "%s", f ? f : "");
         saved_env = 1;
     }
-    /* Android Auto with usb-sound (b8) or usb-sound.f6 */
-    if (access("usb-sound", F_OK) && access("usb-sound.f6", F_OK))
+    /* Android Auto with usb-sound (b8) or usb-sound.f6; usb-sound.auto = hybrid (see below) */
+    if (access("usb-sound", F_OK) && access("usb-sound.f6", F_OK) && access("usb-sound.auto", F_OK))
         why = "no usb-sound file";
     else if (!access("bt-audio", F_OK))
         why = "bt-audio switch";
@@ -103,6 +103,23 @@ static void set_audio_mode(void)
         why = "no audioconn program";
     else if (access("/opt/sys/lib/liba2i_client.so", F_OK))
         why = "no /opt/sys/lib/liba2i_client.so on this NBT";
+    /* Hybrid (package file usb-sound.auto, 2026-12-03, not car-tested): a phone connected by Bluetooth gets the iPod path as
+     * before (title, cover, skip keys in iDrive); without Bluetooth the session uses the USB sound path (b8, or f6 when
+     * usb-sound.f6 is there too). The head unit has /fs/avrcp0 while a phone is connected by Bluetooth. The audio channels
+     * of a session are fixed before it starts, so this is decided per session: when Bluetooth is not there yet it is
+     * waited for up to NBT_HYBRID_WAIT_MS (default 5000, the Bluetooth link often follows the USB plug-in by a few
+     * seconds); a Bluetooth connection that comes later is used from the next session on. usb-sound / usb-sound.f6
+     * without usb-sound.auto stay as they were (always USB). */
+    if (!why && !access("usb-sound.auto", F_OK)) {
+        const char* w = getenv("NBT_HYBRID_WAIT_MS");
+        const long long wait_ms = w ? atoll(w) : 5000, t0 = ms();
+        while (access("/fs/avrcp0", F_OK) && ms() - t0 < wait_ms)
+            usleep(250000);
+        if (!access("/fs/avrcp0", F_OK))
+            why = "hybrid: phone connected by Bluetooth, iPod path (title, cover, skip)";
+        else
+            printf("audio: hybrid: no Bluetooth connection after %lld ms, USB sound for this session\n", ms() - t0);
+    }
     if (why) {
         if (strcmp(why, "no usb-sound file"))
             printf("audio: normal path (%s)\n", why);

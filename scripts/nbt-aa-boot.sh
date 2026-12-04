@@ -59,10 +59,13 @@ rm -f $R/res720
 if test -e $P/res720; then touch $R/res720; echo 'res720 on'; fi
 # Android Auto sound over USB without Bluetooth (usb-sound, off by default; PR #6 of the upstream repo): audioconn builds
 # the car's browser connection 0xb8. touch $P/usb-sound to switch it on, $P/bt-audio to force the normal path again.
-rm -f $R/audioconn $R/usb-sound $R/usb-sound.f6 $R/bt-audio $R/aa-usb-sound
+rm -f $R/audioconn $R/usb-sound $R/usb-sound.f6 $R/usb-sound.auto $R/bt-audio $R/aa-usb-sound
 if test -f $P/audioconn; then cp $P/audioconn $R/audioconn && chmod 700 $R/audioconn; fi
 if test -e $P/usb-sound; then touch $R/usb-sound; echo 'audio: usb-sound requested (Android Auto sessions without the iPod path)'; fi
 if test -e $P/usb-sound.f6; then touch $R/usb-sound $R/usb-sound.f6; echo 'audio: usb-sound.f6: connection f6, input_stereo_1'; fi
+# usb-sound.auto = hybrid: per session, a phone connected by Bluetooth gets the iPod path (title, cover, skip), otherwise USB sound
+# (b8, or f6 with usb-sound.f6 too). NBT_HYBRID_WAIT_MS (default 5000) is how long a session waits for the Bluetooth link.
+if test -e $P/usb-sound.auto; then touch $R/usb-sound.auto; echo 'audio: usb-sound.auto: hybrid (Bluetooth iPod path when connected, else USB sound)'; fi
 if test -e $P/bt-audio; then touch $R/bt-audio; fi
 # decoder.30fps: the phone is asked for 30 pictures a second instead of 60. bg-focus: pause the phone's video while the picture
 # is hidden (reversing camera / parking assistant) and do not decode meanwhile (nbt_decoder reads $P/bg-focus itself).
