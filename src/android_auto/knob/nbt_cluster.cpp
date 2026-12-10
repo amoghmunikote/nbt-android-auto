@@ -38,11 +38,11 @@
 #include <unistd.h>
 #include <string>
 #include <vector>
+#include "nbt_common.h"
 
 namespace {
 volatile sig_atomic_t g_stop = 0;
 void onSignal(int) { g_stop = 1; }
-long long nowMs() { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
 
 const uint16_t kKombi = 0x0101;
 const uint8_t kFb = 0x82;
@@ -54,8 +54,8 @@ const uint8_t kColour = 0x02;                        // white in the palette tes
 const uint8_t kLaneGrey = 0x0e;                      // grey in the palette test (lanes not to take)
 const uint8_t kLaneLine = 0x03;                      // lane outlines
 const uint8_t kLine = 0x06;                          // outline width (219): 0x16 was far too thick (car 2026-11-08)
-const char* const kNav = "/fs/ram3/nbt-aa-native/nav.state";
-const char* const kAaState = "/fs/ram3/nbt-aa-state";
+const char* const kNav = NBT_RUNTIME_DIR "/nav.state";
+const char* const kAaState = NBT_RAM_STATE;
 
 nbt::most::Client g_most;
 
@@ -83,7 +83,7 @@ void send(uint16_t fkt, const std::vector<uint8_t>& data, uint32_t tx = 4) {
     m.data = data;
     pthread_mutex_lock(&g_mx);
     Pending& p = g_pend[g_pendNext++ % 128];
-    p.fkt = fkt; p.inst0 = data.size() > 0 ? data[0] : 0; p.inst1 = data.size() > 1 ? data[1] : 0; p.t = nowMs(); p.used = false;
+    p.fkt = fkt; p.inst0 = data.size() > 0 ? data[0] : 0; p.inst1 = data.size() > 1 ? data[1] : 0; p.t = nbt_now_ms(); p.used = false;
     pthread_mutex_unlock(&g_mx);
     g_most.send(m);
     usleep(15000);                                   // a few ms between commands, like the NBT's own bursts
@@ -96,7 +96,7 @@ void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
     if (g_benchInst && m.fblock == kFb && m.fkt == 0xC05) {
         if (cls == nbt::most::kTxStatus) printf("[bench] transmit status %u\n", (unsigned)m.varVal);
         else if (m.src == kKombi && m.len >= 2 && (unsigned)((m.data[0] << 8) | m.data[1]) == g_benchInst && g_benchOp < 0) {
-            g_benchT = nowMs(); g_benchOp = m.op;
+            g_benchT = nbt_now_ms(); g_benchOp = m.op;
         }
     }
     if (m.fblock == kFb && m.src == kKombi && m.fkt == 0x201) {                      // answer to GetInstanceId
@@ -111,7 +111,7 @@ void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
         printf("[bmp] answer fkt %03X op %X tx %u len %u: %s\n", m.fkt, m.op, m.txType, (unsigned)m.len, hex);
     }
     if (m.fblock != kFb || m.src != kKombi || m.op != 0xD) return;
-    const long long t = nowMs();
+    const long long t = nbt_now_ms();
     bool ours = false;
     pthread_mutex_lock(&g_mx);
     for (unsigned i = 0; i < 128 && !ours; ++i) {
@@ -346,7 +346,7 @@ bool aaRunning() {
 // now playing, written by the AA session (aa_video_capture.cpp) to NBT_NOWPLAYING_FILE: state=, song=, artist=
 struct NowPlaying { int state; std::string song, artist; };
 bool readNowPlaying(NowPlaying& np) {
-    FILE* f = fopen("/fs/ram3/nbt-aa-native/nowplaying", "r");
+    FILE* f = fopen(NBT_RUNTIME_DIR "/nowplaying", "r");
     if (!f) return false;
     np.state = 0; np.song.clear(); np.artist.clear();
     char line[300];
@@ -507,7 +507,7 @@ void hudStep(bool want, bool bmw, const Nav& n) {
         printf("[cluster] HUD show (AA navigation active)\n");
         visible(g_h.frame, true); usleep(80000);                       // the panel first, then the texts (NBT-AAD order)
         visible(g_h.dist, true); visible(g_h.unit, true); visible(g_h.icon, true);
-        g_hs.shown = true; g_hs.bar = -1; g_hs.keep = nowMs(); g_hs.drawn = -1000; g_hs.angle = -999; g_hs.street = g_hs.dist = g_hs.unit = "\x01";
+        g_hs.shown = true; g_hs.bar = -1; g_hs.keep = nbt_now_ms(); g_hs.drawn = -1000; g_hs.angle = -999; g_hs.street = g_hs.dist = g_hs.unit = "\x01";
     }
     if (want && g_hs.shown) {
         const long long ang = n.hasAngle ? n.angle : -999;
@@ -518,7 +518,7 @@ void hudStep(bool want, bool bmw, const Nav& n) {
             hudManeuver(n.type, n.hasAngle, n.angle);
             g_hs.drawn = n.type; g_hs.angle = ang;
         }
-        if (nowMs() - g_hs.keep > 5000) { visible(g_h.frame, true); g_hs.keep = nowMs(); }   // the panel goes off by itself: put it on again
+        if (nbt_now_ms() - g_hs.keep > 5000) { visible(g_h.frame, true); g_hs.keep = nbt_now_ms(); }   // the panel goes off by itself: put it on again
         // the HUD shows the start of a long name in big letters and drops the rest, so "A / B" ended in "/" (biofotis, car
         // 2026-11-30): only the first name
         std::string roadIso = toIso(n.road);
@@ -798,9 +798,9 @@ long benchSend(const char* label, unsigned inst, const std::vector<uint32_t>& px
     b.insert(b.end(), rle.begin(), rle.end());
     if (b.size() > 60000) { printf("[bench] %s: %u bytes, too big, skipped\n", label, (unsigned)b.size()); return -1; }
     g_benchOp = -1; g_benchInst = inst;
-    const long long t0 = nowMs();
+    const long long t0 = nbt_now_ms();
     send(0xC05, b, tx);
-    while (g_benchOp < 0 && nowMs() - t0 < timeoutMs && !g_stop) usleep(5000);
+    while (g_benchOp < 0 && nbt_now_ms() - t0 < timeoutMs && !g_stop) usleep(5000);
     const long ms = g_benchOp < 0 ? -1 : (long)(g_benchT - t0);
     if (ms < 0) printf("[bench] %s: inst %02X tx %u, %u bytes -> NO ANSWER in %ld ms\n", label, inst, (unsigned)tx, (unsigned)b.size(), timeoutMs);
     else printf("[bench] %s: inst %02X tx %u, %u bytes -> op %X after %ld ms (%ld bytes/s)\n", label, inst, (unsigned)tx,
@@ -829,9 +829,9 @@ void bench() {
         benchSend("map area, route + roads", areas[a], mapPicture(221, 158, 1, 0), 0, 25000);
         usleep(1500000);
         // 4) three frames in a row = the frame rate a moving map would get
-        const long long t0 = nowMs(); int ok = 0;
+        const long long t0 = nbt_now_ms(); int ok = 0;
         for (int i = 1; i <= 3 && !g_stop; ++i) if (benchSend("map frame", areas[a], mapPicture(221, 158, 1, i * 6), 0, 25000) >= 0) ++ok;
-        const long long dt = nowMs() - t0;
+        const long long dt = nbt_now_ms() - t0;
         printf("[bench] area %02X: %d of 3 frames in %lld ms = %.2f frames/s\n", areas[a], ok, dt, dt > 0 ? ok * 1000.0 / dt : 0.0);
         usleep(3000000);
         clearInst(areas[a]); visible(areas[a], false);
@@ -853,9 +853,9 @@ void bench2() {
     usleep(800000);
     benchSend("async, bars 16", a, barsPicture(221, 158, 16), 1, 20000);
     usleep(800000);
-    const long long t0 = nowMs(); int ok = 0;
+    const long long t0 = nbt_now_ms(); int ok = 0;
     for (int i = 1; i <= 3 && !g_stop; ++i) if (benchSend("async map frame", a, mapPicture(221, 158, 1, i * 6), 1, 15000) >= 0) ++ok;
-    const long long dt = nowMs() - t0;
+    const long long dt = nbt_now_ms() - t0;
     printf("[bench] async: %d of 3 frames in %lld ms = %.2f frames/s\n", ok, dt, dt > 0 ? ok * 1000.0 / dt : 0.0);
     usleep(2000000);
     clearInst(a); visible(a, false); visible(kArea, false);
@@ -871,12 +871,12 @@ void mapDemo(long seconds, unsigned a) {
     if (a == 0x21) visible(0x22, false);
     visible(kArea, true); clearInst(a); visible(a, true);
     printf("[mapdemo] area %02X %dx%d\n", a, w, h);
-    const long long t0 = nowMs(); int frames = 0, shift = 0;
-    while (!g_stop && nowMs() - t0 < seconds * 1000LL) {
+    const long long t0 = nbt_now_ms(); int frames = 0, shift = 0;
+    while (!g_stop && nbt_now_ms() - t0 < seconds * 1000LL) {
         if (benchSend("map demo", a, mapPicture(w, h, 2, shift), 1, 5000) >= 0) ++frames;
         shift = (shift + 4) % 60;
     }
-    const long long dt = nowMs() - t0;
+    const long long dt = nbt_now_ms() - t0;
     printf("[mapdemo] %d frames in %lld ms = %.2f frames/s\n", frames, dt, dt > 0 ? frames * 1000.0 / dt : 0.0);
     clearInst(a); visible(a, false); visible(kArea, false);
 }
@@ -946,14 +946,14 @@ int main(int argc, char** argv) {
         printf("[bmp] done\n"); fflush(stdout); _exit(0);
     }
 
-    const long long t0 = nowMs();
+    const long long t0 = nbt_now_ms();
     // Which kind of cluster: asked at start, and again every 15 s until the cluster answers (right after the start of the head
     // unit it does not yet: car 2026-11-30). Nothing is drawn before that is decided; after 2 minutes without an answer the 6WB
     // drawing is used as before.
     int hudState = noHud ? 0 : -1;                       // -1 not decided, 0 6WB drawing, 1 HUD mode
     // The package file "hud" forces the HUD mode with the instance numbers measured on a 6WA extended with HUD (car 2026-11-30:
     // TopFrame 1, 1.GuidingIcon 4, ComingStreet 0x0C, Distance 0x10, Unit 0x0D), whatever the query says.
-    if (!noHud && access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/hud", F_OK) == 0) {
+    if (!noHud && access(NBT_PKG_DIR "/hud", F_OK) == 0) {
         Hud h = { true, 1, 4, 0x0C, 0x10, 0x0D };
         g_h = h; hudState = 1;
         printf("[cluster] HUD mode forced by the file hud: TopFrame %u, arrow %u, street %u, distance %u, unit %u\n", h.frame, h.icon, h.street, h.dist, h.unit);
@@ -963,19 +963,19 @@ int main(int argc, char** argv) {
     // Song line (biofotis, car 2026-12-04..08, ported 2026-12-09, not car-tested here): while Android Auto plays and nothing
     // guides (neither the phone nor iDrive), a new track is shown in the HUD's / cluster's street line: the title for 5 s,
     // then the artist for 5 s. Off unless the package file hud-track.on exists (read every second). No settings page.
-    const char* const trackFlag = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/hud-track.on";
+    const char* const trackFlag = NBT_PKG_DIR "/hud-track.on";
     bool trackShown = false;
     long long trackUntil = 0, artistAt = 0, nextTrackRead = 0;
     std::string lastTrack, trackArtist;
     int drawn = -1000; long long drawnAngle = -999; std::string drawnExits, drawnLanes;
     std::string shownStreet = "\x01", shownDist = "\x01", shownUnit = "\x01", shownShield;
     int lastBar = -1; unsigned lastBmw = 0;
-    while (!g_stop && (!seconds || nowMs() - t0 < seconds * 1000LL)) {
-        const long long t = nowMs();
+    while (!g_stop && (!seconds || nbt_now_ms() - t0 < seconds * 1000LL)) {
+        const long long t = nbt_now_ms();
         if (hudState < 0 && t >= nextDetect) {
             hudState = detectHud(nextDetect == 0 ? 3 : 1);
-            nextDetect = nowMs() + 15000;
-            if (hudState < 0 && nowMs() - t0 > 120000) { printf("[cluster] no answer for 2 minutes: 6WB drawing\n"); hudState = 0; }
+            nextDetect = nbt_now_ms() + 15000;
+            if (hudState < 0 && nbt_now_ms() - t0 > 120000) { printf("[cluster] no answer for 2 minutes: 6WB drawing\n"); hudState = 0; }
         }
         if (hudState < 0) { usleep(500000); continue; }
         Nav n;
@@ -1092,8 +1092,8 @@ int main(int argc, char** argv) {
         }
         usleep(250000);
     }
-    if (hudState == 1 && g_hs.shown && !(nowMs() < g_bmwUntil)) { hudHide(); usleep(300000); }
-    if (shown && !(nowMs() < g_bmwUntil)) {
+    if (hudState == 1 && g_hs.shown && !(nbt_now_ms() < g_bmwUntil)) { hudHide(); usleep(300000); }
+    if (shown && !(nbt_now_ms() < g_bmwUntil)) {
         clearInst(kDraw); text(kStreet, ""); text(kDist, ""); text(kUnit, ""); visible(kIconA, false); visible(kIconB, false);
         clearInst(kLanes); visible(kLanes, false); visible(kBar, false); visible(kArea, false);
         usleep(300000);

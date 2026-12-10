@@ -39,10 +39,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "nbt_common.h"
 
-#define RUNTIME_DIR "/fs/ram3/nbt-aa-native"
-#define HMI_STATE_FILE "/fs/ram3/nbt-aa-state"
-#define HMI_REQUEST_FILE "/fs/ram3/nbt-aa-request"
+#define RUNTIME_DIR NBT_RUNTIME_DIR
+#define HMI_STATE_FILE NBT_RAM_STATE
+#define HMI_REQUEST_FILE NBT_RAM_REQUEST
 #define CINEMO_LIBRARY_PATH "/opt/mm/lib/cinemo:/opt/mm/lib:/lib:/usr/lib"
 #define SYSTEM_LIBRARY_PATH "/opt/sys/lib:/lib:/usr/lib"
 #define DECODER_LIBRARY_PATH "/proc/boot:/lib:/usr/lib:/opt/sys/lib"
@@ -54,13 +55,6 @@ static void stopped(int signal_number)
 {
     (void)signal_number;
     stopping = 1;
-}
-
-static long long ms(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
 /* Android Auto sound over USB without Bluetooth ("usb-sound", from PR #6 of the upstream repo by manakievska-source,
@@ -112,13 +106,13 @@ static void set_audio_mode(void)
      * without usb-sound.auto stay as they were (always USB). */
     if (!why && !access("usb-sound.auto", F_OK)) {
         const char* w = getenv("NBT_HYBRID_WAIT_MS");
-        const long long wait_ms = w ? atoll(w) : 5000, t0 = ms();
-        while (access("/fs/avrcp0", F_OK) && ms() - t0 < wait_ms)
+        const long long wait_ms = w ? atoll(w) : 5000, t0 = nbt_now_ms();
+        while (access("/fs/avrcp0", F_OK) && nbt_now_ms() - t0 < wait_ms)
             usleep(250000);
         if (!access("/fs/avrcp0", F_OK))
             why = "hybrid: phone connected by Bluetooth, iPod path (title, cover, skip)";
         else
-            printf("audio: hybrid: no Bluetooth connection after %lld ms, USB sound for this session\n", ms() - t0);
+            printf("audio: hybrid: no Bluetooth connection after %lld ms, USB sound for this session\n", nbt_now_ms() - t0);
     }
     if (why) {
         if (strcmp(why, "no usb-sound file"))
@@ -128,7 +122,7 @@ static void set_audio_mode(void)
         if (saved_fifo[0]) setenv("NBT_AA_AUDIO_FIFO", saved_fifo, 1); else unsetenv("NBT_AA_AUDIO_FIFO");
         unsetenv("NBT_AUDIOCONN");
         unlink(RUNTIME_DIR "/aa-usb-sound");
-        unlink("/fs/ram3/nbt-aa-roller");
+        unlink(NBT_RAM_ROLLER);
         audio_conn = 0;
         return;
     }
@@ -144,7 +138,7 @@ static void set_audio_mode(void)
     close(open(RUNTIME_DIR "/aa-usb-sound", O_WRONLY | O_CREAT, 0644));
     audio_conn = use_f6 ? 0xf6 : 0xb8;
     if (use_f6) { /* f6 has no stock key handling: nbt_knob sends the roller / push as media keys while the car is on it */
-        FILE* rf = fopen("/fs/ram3/nbt-aa-roller", "w");
+        FILE* rf = fopen(NBT_RAM_ROLLER, "w");
         if (rf) {
             fputs("f6\n", rf);
             fclose(rf);
@@ -159,7 +153,7 @@ static void audio_route_cleanup(void)
 {
     char cmd[160];
     int r;
-    unlink("/fs/ram3/nbt-aa-roller");
+    unlink(NBT_RAM_ROLLER);
     if (access("audio-route.built", F_OK) || access("audioconn", X_OK))
         return;
     snprintf(cmd, sizeof(cmd), "./audioconn -r 0x%lx >> audioconn-cleanup.log 2>&1", audio_conn ? audio_conn : 0xb8UL);
@@ -207,8 +201,8 @@ static void end(Child* c)
     if (!alive(c))
         return;
     kill(-c->pid, SIGTERM);
-    until = ms() + 5000;
-    while (alive(c) && ms() < until)
+    until = nbt_now_ms() + 5000;
+    while (alive(c) && nbt_now_ms() < until)
         usleep(20000);
     if (alive(c)) {
         kill(-c->pid, SIGKILL);
@@ -280,12 +274,12 @@ static void report(const char* state, unsigned session)
         rename(HMI_STATE_FILE ".tmp", HMI_STATE_FILE);
     }
     snprintf(g_last_state, sizeof(g_last_state), "%s", state);
-    g_last_report = ms();
+    g_last_report = nbt_now_ms();
 }
 
 static void keep_reported(unsigned session)
 {
-    if (ms() - g_last_report >= 2000)
+    if (nbt_now_ms() - g_last_report >= 2000)
         report(g_last_state, session);
 }
 
@@ -432,13 +426,13 @@ static int find_phone(int* bus, int* device)
  * is never sent twice in that window. Returns 1 when exactly one accessory-mode phone is there, 0 on timeout, -1 on stop. */
 static int wait_for_accessory(int* bus, int* device, unsigned session)
 {
-    const long long deadline = ms() + 5000;
+    const long long deadline = nbt_now_ms() + 5000;
     for (;;) {
         if (stopping)
             return -1;
         if (find_phone(bus, device) == PHONE_ACCESSORY)
             return 1;
-        if (ms() >= deadline)
+        if (nbt_now_ms() >= deadline)
             return 0;
         keep_reported(session);
         usleep(100000);
@@ -503,7 +497,7 @@ static void hmi_visible(void)
  * without the per-frame lines, the decoder statistics and what the stock media service logged about our stream.
  * Car 2026-11-11: the reason for a drop-out was lost again, the snapshot of the restart button only keeps the last
  * three session logs and 400 system log lines. The installer's "save diagnostic logs" fetches the file. */
-#define HISTORY_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/sessions.log"
+#define HISTORY_FILE NBT_PKG_DIR "/sessions.log"
 
 static void history(const char* what, unsigned session, const char* decoder_log, long seconds)
 {
@@ -539,8 +533,8 @@ static int restart_video_chain(Child* http, Child* decoder, Child* hwv, const ch
     if (viewport)
         hmi_visible();
     end(http);
-    limit = ms() + 3000;
-    while (alive(decoder) && ms() < limit)
+    limit = nbt_now_ms() + 3000;
+    while (alive(decoder) && nbt_now_ms() < limit)
         usleep(20000);
     end(decoder);
     r = system("slay -f -Q -s TERM NmeCmdLine >/dev/null 2>&1");
@@ -566,8 +560,8 @@ static int restart_video_chain(Child* http, Child* decoder, Child* hwv, const ch
                         (char*)decoder_mode, 0};
         *decoder = spawn(args, 0, decoder_log);
     }
-    limit = ms() + 10000;
-    while (!stopping && access("http.ready", F_OK) && alive(http) && alive(decoder) && ms() < limit)
+    limit = nbt_now_ms() + 10000;
+    while (!stopping && access("http.ready", F_OK) && alive(http) && alive(decoder) && nbt_now_ms() < limit)
         usleep(100000);
     if (stopping || access("http.ready", F_OK) || !alive(http) || !alive(decoder))
         return 0;
@@ -593,7 +587,7 @@ static void note(const char* text)
 {
     FILE* f = fopen("decoder.notes", "a");
     if (f) {
-        fprintf(f, "%lld s: %s\n", ms() / 1000, text);
+        fprintf(f, "%lld s: %s\n", nbt_now_ms() / 1000, text);
         fclose(f);
     }
 }
@@ -704,8 +698,8 @@ static int decoder_ready(Child* ndec, char** ndargv)
             }
         }
     }
-    limit = ms() + 10000;
-    while (!stopping && access("http.ready", F_OK) && alive(ndec) && ms() < limit)
+    limit = nbt_now_ms() + 10000;
+    while (!stopping && access("http.ready", F_OK) && alive(ndec) && nbt_now_ms() < limit)
         usleep(100000);
     return !access("http.ready", F_OK) && alive(ndec);
 }
@@ -784,17 +778,17 @@ int main(int argc, char** argv)
     /* pad each H.264 access unit to 8 KB with a filler NAL so the decoder's byte buffers fill quickly (input lag) */
     setenv("NBT_AA_PAD", "8192", 0);
     /* access unit delimiter behind every picture (input lag, see aa_video_capture.cpp); off with the file aud.off */
-    if (!access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/aud.off", F_OK))
+    if (!access(NBT_PKG_DIR "/aud.off", F_OK))
         setenv("NBT_AA_AUD", "0", 1);
     /* SPS frame rate stays off (car 2026-11-12: ~10 s delay); sps.off kept for the binaries that had it on */
-    if (!access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/sps.off", F_OK))
+    if (!access(NBT_PKG_DIR "/sps.off", F_OK))
         setenv("NBT_AA_SPS_FPS", "0", 1);
     /* Video frame rate limit (aa_session.cpp, paced video acks): the stock player shows about 25 pictures/s, the
      * phone sends 30 while the map moves and the player fell behind until it was restarted (every ~65 s, car
      * 2026-11-12). Default 20/s; the file video.fps holds another number (0 = no limit). */
     {
         char fps[16] = "20";
-        FILE* f = fopen("/var/opt/hmi/data/rw/NbtAndroidAutoRT/video.fps", "r");
+        FILE* f = fopen(NBT_PKG_DIR "/video.fps", "r");
         if (f) {
             if (!fgets(fps, sizeof(fps), f))
                 strcpy(fps, "20");
@@ -807,10 +801,10 @@ int main(int argc, char** argv)
      * AASession::setVideoAckGate), and fifo_http waits 10 s for a player that does not read instead of 2 s. Off with
      * the file video.gate.off. Optional test values: video.pad (bytes each picture is padded to, default 8192) and
      * http.stall (milliseconds fifo_http waits). */
-    setenv("NBT_AA_VIDEO_GATE", access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/video.gate.off", F_OK) ? "1" : "0", 1);
+    setenv("NBT_AA_VIDEO_GATE", access(NBT_PKG_DIR "/video.gate.off", F_OK) ? "1" : "0", 1);
     {
-        static const char* const files[2][2] = {{"/var/opt/hmi/data/rw/NbtAndroidAutoRT/video.pad", "NBT_AA_PAD"},
-                                                {"/var/opt/hmi/data/rw/NbtAndroidAutoRT/http.stall", "NBT_HTTP_STALL_MS"}};
+        static const char* const files[2][2] = {{NBT_PKG_DIR "/video.pad", "NBT_AA_PAD"},
+                                                {NBT_PKG_DIR "/http.stall", "NBT_HTTP_STALL_MS"}};
         int i;
         for (i = 0; i < 2; ++i) {
             char value[16];
@@ -826,7 +820,7 @@ int main(int argc, char** argv)
         }
     }
     /* Media keys (skip from the steering wheel): declared to the phone unless the file mediakeys.off exists */
-    if (access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/mediakeys.off", F_OK))
+    if (access(NBT_PKG_DIR "/mediakeys.off", F_OK))
         setenv("NBT_SDR_MEDIA_KEYS", "1", 1);
     setenv("NBT_CAR_YEAR", "2014", 1);
     setenv("NBT_HU_MODEL", "HU_NBT", 1);
@@ -973,8 +967,8 @@ int main(int argc, char** argv)
         unlink("http.ready");
         http = spawn(args, 0, "live_file.log");
         {
-            long long limit = ms() + 5000;
-            while (!stopping && access("http.ready", F_OK) && alive(&http) && ms() < limit)
+            long long limit = nbt_now_ms() + 5000;
+            while (!stopping && access("http.ready", F_OK) && alive(&http) && nbt_now_ms() < limit)
                 usleep(100000);
         }
         if (access("http.ready", F_OK) || !alive(&http))
@@ -1046,8 +1040,8 @@ int main(int argc, char** argv)
     /* Decoder mode right after boot (valinet's car, 2026-11-18, DECODER.md in his fork): a picture shown before iDrive is
      * up (it logs "MARKER HMIReady" at ~26 s; safe from about 34-40 s) stalls for good, every upload then waits its
      * full timeout. So the phone is not touched before 40 s of uptime and that marker; at 60 s it goes on anyway. */
-    while (dmode && !stopping && ms() < 60000 &&
-           (ms() < 40000 || system("sloginfo 2>/dev/null | grep -q 'MARKER HMIReady'") != 0)) {
+    while (dmode && !stopping && nbt_now_ms() < 60000 &&
+           (nbt_now_ms() < 40000 || system("sloginfo 2>/dev/null | grep -q 'MARKER HMIReady'") != 0)) {
         report("waiting_for_hmi", session);
         usleep(500000);
     }
@@ -1155,8 +1149,8 @@ int main(int argc, char** argv)
             }
             /* wait up to 10 s until the player is connected to fifo_http */
             {
-                long long limit = ms() + 10000;
-                while (!stopping && access("http.ready", F_OK) && alive(&http) && alive(&decoder) && ms() < limit)
+                long long limit = nbt_now_ms() + 10000;
+                while (!stopping && access("http.ready", F_OK) && alive(&http) && alive(&decoder) && nbt_now_ms() < limit)
                     usleep(100000);
             }
             /* the decoder already crops to the content rows (-vr), so the window is the plain 800x480 output;
@@ -1190,7 +1184,7 @@ int main(int argc, char** argv)
             }
             report("running", session);
             {
-                long long began = ms(), chain_since = ms();
+                long long began = nbt_now_ms(), chain_since = nbt_now_ms();
                 int chain_restarts = 0;
                 char decname[48], hwname[48];
                 snprintf(decname, sizeof(decname), dmode ? DECODER_LOG : "decoder-%u.log", session);
@@ -1205,12 +1199,12 @@ int main(int argc, char** argv)
                          * restarts every ~65 s during navigation (player falling behind) were never reset, and the
                          * fifth one ended a 2-hour session (16:52) and a 20-minute one (17:13); the phone then needed
                          * replugging. */
-                        if (ms() - chain_since >= 30000)
+                        if (nbt_now_ms() - chain_since >= 30000)
                             chain_restarts = 0;
                         if (!hw || live || chain_restarts >= 5)
                             break;
                         ++chain_restarts;
-                        history("decoder ended in", session, decname, (long)((ms() - began) / 1000));
+                        history("decoder ended in", session, decname, (long)((nbt_now_ms() - began) / 1000));
                         report("starting_decoder", session);
                         snprintf(decname, sizeof(decname), "decoder-%u-r%d.log", session, chain_restarts);
                         snprintf(hwname, sizeof(hwname), "hwvideo-%u-r%d.log", session, chain_restarts);
@@ -1220,7 +1214,7 @@ int main(int argc, char** argv)
                             break;
                         /* the new player is connected: the session starts its stream again with config + key frame */
                         kill(capture.pid, SIGUSR1);
-                        chain_since = ms();
+                        chain_since = nbt_now_ms();
                         report("running", session);
                     }
                     /* the player opened a new connection to fifo_http (its own reconnect after 5 s without data): the
@@ -1232,11 +1226,11 @@ int main(int argc, char** argv)
                     usleep(200000);
                     keep_reported(session);
                 }
-                history("end of", session, decname, (long)((ms() - began) / 1000));
+                history("end of", session, decname, (long)((nbt_now_ms() - began) / 1000));
                 /* a session that ran for a minute was a good one: its end is not a failed attempt (review 2026-11-09:
                  * the counter was only reset by unplugging, so the third normal session end of a drive showed
                  * "replug the phone") */
-                if (ms() - began >= 60000)
+                if (nbt_now_ms() - began >= 60000)
                     attempts = 0;
             }
         }
@@ -1251,14 +1245,14 @@ int main(int argc, char** argv)
         if (!live)
             end(&http);
         {
-            long long limit = ms() + 3000;
-            while (alive(&decoder) && ms() < limit)
+            long long limit = nbt_now_ms() + 3000;
+            while (alive(&decoder) && nbt_now_ms() < limit)
                 usleep(20000);
         }
         end(&decoder);
         {
-            long long limit = ms() + 2000;
-            while (alive(&frames) && ms() < limit)
+            long long limit = nbt_now_ms() + 2000;
+            while (alive(&frames) && nbt_now_ms() < limit)
                 usleep(20000);
         }
         end(&frames);

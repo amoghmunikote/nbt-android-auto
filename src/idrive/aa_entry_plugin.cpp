@@ -29,6 +29,7 @@
 #include <signal.h>
 #include <pthread.h>
 #include <new>
+#include "nbt_common.h"
 extern char** environ;
 namespace bmw {
 class IDispatcher; class Bundle; class IPluginApp;
@@ -63,10 +64,10 @@ private:
 };
 }
 namespace {
-const char* const kRequest="/fs/ram3/nbt-aa-request";
-const char* const kHidden="/fs/ram3/nbt-aa-hidden";
-const char* const kState="/fs/ram3/nbt-aa-state";
-const char* const kLeave="/fs/ram3/nbt-aa-leave";
+const char* const kRequest=NBT_RAM_REQUEST;
+const char* const kHidden=NBT_RAM_HIDDEN;
+const char* const kState=NBT_RAM_STATE;
+const char* const kLeave=NBT_RAM_LEAVE;
 const unsigned kEntryState=10, kHoldState=13, kEvHold=52, kFocus=1, kVisible=11, kStatusModel=4;
 const unsigned kRestartState=32;                     // "Android Auto neu starten" -> inert page 32, back to 10
 // Why iDrive "ignored" focus events for the rest of a drive (found by valinet, his car 2026-11-18, HmiMain3D
@@ -85,7 +86,7 @@ enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplu
 void touch(const char* path) { int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0644); if(fd>=0)close(fd); }
 // --- automatic start of the Android Auto service (boot.sh of the persistent package), like the NBT-AAD reference:
 // QNX spawn() into a new process group, no zombie, stdin/out/err /dev/null. Rate-limited to one start per 30 s.
-const char* const kBoot="/var/opt/hmi/data/rw/NbtAndroidAutoRT/boot.sh";
+const char* const kBoot=NBT_PKG_DIR "/boot.sh";
 long g_lastLaunch=0;
 long mono_s() { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (long)t.tv_sec; }
 void launchService() {
@@ -107,7 +108,7 @@ void launchService() {
     spawn("/bin/sh",3,fdmap,&inh,argv,envp);
     close(nul);
 }
-const char* const kPkg="/var/opt/hmi/data/rw/NbtAndroidAutoRT";
+const char* const kPkg=NBT_PKG_DIR;
 long g_lastMode=0;
 // restart of the Android Auto service (not the head unit): stop native_service, wait for its lock to go, run boot.sh
 // (restart button, user request 2026-11-08: recovery when Android Auto shows "connected" but the picture does not come)
@@ -131,7 +132,7 @@ void restartService() {
              "sh %s",kPkg,kBoot);
     char* argv[]={(char*)"/bin/sh",(char*)"-c",cmd,0};
     // restart.sh of the package (2026-11-09) does the same after a diagnostic snapshot; the inline command is the fallback
-    const char* const script="/var/opt/hmi/data/rw/NbtAndroidAutoRT/restart.sh";
+    const char* const script=NBT_PKG_DIR "/restart.sh";
     char* argvScript[]={(char*)"/bin/sh",(char*)script,(char*)"",0};
     char* envp[]={(char*)"PATH=/bin:/usr/bin:/sbin:/usr/sbin:/opt/sys/bin",0};
     spawn("/bin/sh",3,fdmap,&inh,access(script,R_OK)==0?argvScript:argv,envp);
@@ -140,10 +141,9 @@ void restartService() {
 // started once from create(): factory-time posts did not run on this HMI (2026-11-06), so a detached thread waits
 void* autostartThread(void*) { sleep(15); launchService(); return 0; }
 long now_s() { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (long)t.tv_sec; }
-long long now_ms() { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (long long)t.tv_sec*1000+t.tv_nsec/1000000; }
 // small diagnostic log (car 2026-11-07: after a while MENU no longer left Android Auto); bounded to 64 KB
 void plog(const char* what,int a=0) {
-    const char* const path="/fs/ram3/nbt-aa-plugin.log";
+    const char* const path=NBT_RAM_PLUGIN_LOG;
     struct stat st;
     int flags=O_WRONLY|O_CREAT|O_APPEND;
     if(stat(path,&st)==0&&st.st_size>65536)flags=O_WRONLY|O_CREAT|O_TRUNC;
@@ -191,8 +191,8 @@ void cdsLog(const char* name,const char* file,const bmw::BasicString<unsigned sh
 // Night mode: this NBT has no day/night car data, so the headlights stand in. The session (aa_video_capture, car_night)
 // reads /fs/ram3/nbt-aa-headlights: headlights on = night, and tells the phone (Android Auto's night mode: dark maps).
 // Gear (valinet ddd808a): the decoder (camera_coming) hides our picture at once when reverse (2) is engaged.
-bool onGear(void*,const bmw::BasicString<unsigned short>& v){cdsLog("driving.gear","/fs/ram3/nbt-aa-gear",v);return true;}
-bool onHeadlights(void*,const bmw::BasicString<unsigned short>& v){cdsLog("controls.headlights","/fs/ram3/nbt-aa-headlights",v);return true;}
+bool onGear(void*,const bmw::BasicString<unsigned short>& v){cdsLog("driving.gear",NBT_RAM_GEAR,v);return true;}
+bool onHeadlights(void*,const bmw::BasicString<unsigned short>& v){cdsLog("controls.headlights",NBT_RAM_HEADLIGHTS,v);return true;}
 // Parking assistant over Android Auto (valinet, car 2026-11-19..28):
 // - on: the Checker could see the hold page still visible under it and take the focus back, so the picture covered the
 //   parking assistant. Now the picture is hidden at once and nothing is held while it is on (Entry::hold).
@@ -206,7 +206,7 @@ volatile bool g_pdcBack=false; // the parking assistant went off over Android Au
 bool g_pdcActive=false;        // parking assistant on: never hold, picture hidden
 long long g_pdcOffMs=-100000;  // when it last went off over Android Auto
 long long g_aaLeftMs=-100000;  // our page last lost the focus with the picture shown
-const char* const kShowRequest="/fs/ram3/nbt-aa-show";   // any program: bring Android Auto to the front
+const char* const kShowRequest=NBT_RAM_SHOW;   // any program: bring Android Auto to the front
 long long g_driverLeftMs=-100000; // the driver left Android Auto with an iDrive key (Checker: leave key)
 // iDrive's call screens (valinet 2026-11-20 / 2026-12-01, car-tested there with CarPlay; not tested on this car): during a
 // call iDrive takes the screen from Android Auto. nbt_knob keeps /fs/ram3/nbt-aa-call while a call connection (090 / 093 in
@@ -216,18 +216,18 @@ long long g_driverLeftMs=-100000; // the driver left Android Auto with an iDrive
 // /fs/ram3/nbt-aa-hmi-key 01), the show request follows 900 ms later; at most every 3 s. An iDrive key (the driver chose
 // iDrive) ends it for that call. 2.5 s because a MENU after 1 s (0.8 s after the call connection) came while iDrive was
 // still bringing its call screen up and was undone (valinet, car 2026-12-01).
-const char* const kCall="/fs/ram3/nbt-aa-call";
+const char* const kCall=NBT_RAM_CALL;
 const long long kCallMenuAfterMs=2500;
 long long g_callStartMs=0,g_callEndMs=0,g_callShowMs=-100000,g_callShowAtMs=0,g_lostSinceMs=0;
 bool g_callUp=false,g_callOverAa=false;
 bool onPdc(void*,const bmw::BasicString<unsigned short>& v){
-    cdsLog("sensors.PDCStatus","/fs/ram3/nbt-aa-pdc",v);
+    cdsLog("sensors.PDCStatus",NBT_RAM_PDC,v);
     char text[160];cdsText(v,text,sizeof(text));
     const char* d=text;while(*d&&(*d<'0'||*d>'9'))++d;
     const int st=*d?atoi(d):-1;
     if(st==1){
         if(!g_pdcActive){
-            g_pdcFromAa=access(kHidden,F_OK)!=0||now_ms()-g_aaLeftMs<3000||now_ms()-g_pdcOffMs<3000;
+            g_pdcFromAa=access(kHidden,F_OK)!=0||nbt_now_ms()-g_aaLeftMs<3000||nbt_now_ms()-g_pdcOffMs<3000;
             plog("parking assistant on, Android Auto was on screen",g_pdcFromAa?1:0);
         }
         g_pdcActive=true;
@@ -237,7 +237,7 @@ bool onPdc(void*,const bmw::BasicString<unsigned short>& v){
         g_pdcActive=false;
         if(g_pdcFromAa){
             g_pdcFromAa=false;
-            g_pdcOffMs=now_ms();
+            g_pdcOffMs=nbt_now_ms();
             unlink(kLeave);
             // Three ways back (car 2026-11-30: MENU and the hold after PDC made the head unit reset, watchdog error in the stock
             // Connectivity process, 0.1 to 0.5 s after the hold, twice):
@@ -247,7 +247,7 @@ bool onPdc(void*,const bmw::BasicString<unsigned short>& v){
             //                own focus (Checker) still wins: leave the page and the picture goes away.
             //   pdc-passive  the picture stays hidden, nothing is sent; Menu -> Multimedia -> Android Auto brings it back
             //   pdc-menu     the old return: MENU for iDrive, then the hold (resets seen on one car)
-            const char* const kDir="/var/opt/hmi/data/rw/NbtAndroidAutoRT/";
+            const char* const kDir=NBT_PKG_DIR "/";
             char f[160];
             snprintf(f,sizeof(f),"%spdc-menu",kDir);
             if(access(f,F_OK)==0){
@@ -351,7 +351,7 @@ public:
     // hold state. A push meant for the phone then pressed "Android Auto neu starten" (or a picture mode, which restarts
     // too): the session ended and the phone had to be replugged - the "crash" of that evening. While Android Auto runs,
     // a button pressed within 4 s after the entry page appeared is not carried out.
-    bool accidental() { readStatus(&running); return running&&now_ms()-entrySinceMs<4000; }
+    bool accidental() { readStatus(&running); return running&&nbt_now_ms()-entrySinceMs<4000; }
     BackToEntry back;
     HoldSlot slots[kHoldCount];
     Entry():app(0),stopping(false),polling(false),entryFocused(false),running(false),focusMask(0),visibleMask(0),
@@ -370,7 +370,7 @@ public:
         // each sent the event, 50 ms apart and in the middle of iDrive's page transition; in the log of 2026-11-09 the
         // first ignored event was exactly such a pair. One event per second at most.
         if(g_pdcActive){plog("hold skipped: parking assistant on");touch(kHidden);return;}
-        const long long tm=now_ms();
+        const long long tm=nbt_now_ms();
         // too early: look again when the pause is over (a skipped hold used to leave the entry page up for 10 s)
         if(tm-lastHoldMs<400){plog("hold postponed (one was just sent)");check((unsigned)(420-(tm-lastHoldMs)));return;}
         lastHoldMs=tm;lastAutoHold=now_s();
@@ -403,7 +403,7 @@ public:
     static bool entryFocus(void* self,const bmw::Parcel& p) {
         Entry* e=static_cast<Entry*>(self);
         bool focused=false;p.readBool(focused);
-        e->entryFocused=focused;e->lastFocusMs=now_ms();
+        e->entryFocused=focused;e->lastFocusMs=nbt_now_ms();
         if(focused)e->entrySinceMs=e->lastFocusMs;
         plog("entry focus",focused);
         if(focused&&!e->stopping){
@@ -430,11 +430,11 @@ public:
         HoldSlot* s=static_cast<HoldSlot*>(self); Entry* e=s->e;
         bool focused=false;p.readBool(focused);
         if(focused)e->focusMask|=1u<<s->idx; else e->focusMask&=~(1u<<s->idx);
-        e->lastFocusMs=now_ms();
+        e->lastFocusMs=nbt_now_ms();
         plog(focused?"hold focus 1, level":"hold focus 0, level",(int)s->idx);
         if(focused){unlink(kLeave);if(!g_pdcActive)unlink(kHidden);e->ignoredHolds=0;e->startPolling(500);}
         else{
-            if(access(kHidden,F_OK)!=0)g_aaLeftMs=now_ms();   // lost the focus with the picture on screen (see onPdc)
+            if(access(kHidden,F_OK)!=0)g_aaLeftMs=nbt_now_ms();   // lost the focus with the picture on screen (see onPdc)
             e->check(150);
         }            // decide after the HMI has finished its transition (see Checker)
         return true;
@@ -450,12 +450,12 @@ void Checker::run() {
     pending=false;
     if(!e||e->stopping||!e->app||e->holdFocused())return;    // BACK only climbed one hold level: nothing to do
     readStatus(&e->running);
-    if(unlink(kLeave)==0){plog("check: leave key");g_driverLeftMs=now_ms();touch(kHidden);return;}
+    if(unlink(kLeave)==0){plog("check: leave key");g_driverLeftMs=nbt_now_ms();touch(kHidden);return;}
     if(e->running&&e->holdVisible()){
         // tilt right puts the iDrive focus into the split screen: taken back at once, so a normal tilt right is not noticed
         // in Android Auto; a second tilt within 1.5 s still reaches the split screen menu (user request 2026-11-08: not
         // aggressive, the HMI stopped honouring a flood of these events before)
-        long long tm=now_ms();
+        long long tm=nbt_now_ms();
         if(tm-e->lastSideHoldMs>=1500){e->lastSideHoldMs=tm;e->hold("check: side panel/popup -> hold");}
         else plog("check: side panel/popup, waiting");
         return;
@@ -478,11 +478,11 @@ void ShowPoll::run() {
     if(!app||!e||e->stopping){active=false;return;}
     bool running=false;
     readStatus(&running);
-    const long long now=now_ms();
+    const long long now=nbt_now_ms();
     if(g_pdcBack){   // after the parking assistant (see g_pdcFromAa): MENU for iDrive (nbt_knob), then the hold
         g_pdcBack=false;
         if(running&&!e->holdFocused()){
-            int fd=open("/fs/ram3/nbt-aa-hmi-key",O_WRONLY|O_CREAT|O_TRUNC,0644);
+            int fd=open(NBT_RAM_HMI_KEY,O_WRONLY|O_CREAT|O_TRUNC,0644);
             if(fd>=0){write(fd,"01\n",3);close(fd);}
             plog("parking assistant off: MENU for iDrive (nbt_knob)",0);
             pdcStep=1;pdcAtMs=now+900;
@@ -517,7 +517,7 @@ void ShowPoll::run() {
                 g_callShowMs=now;
                 touch(kHidden);   // the call screen is on screen
                 unlink(kLeave);
-                int fd=open("/fs/ram3/nbt-aa-hmi-key",O_WRONLY|O_CREAT|O_TRUNC,0644);
+                int fd=open(NBT_RAM_HMI_KEY,O_WRONLY|O_CREAT|O_TRUNC,0644);
                 if(fd>=0){write(fd,"01\n",3);close(fd);}
                 g_callShowAtMs=now+900;
                 plog("call screen over Android Auto -> MENU to iDrive",0);
@@ -567,10 +567,10 @@ enum { kTxtSysRestarting=24, kTxtSysTooEarly=25, kTxtSysRunning=26, kTxtSysOpenA
        kTxtSysRefused=29, kTxtSysNoAnswer=30 };
 const char* const kSysRc="/fs/ram3/nbt-reboot.rc";
 const char* const kSysLog="/fs/ram3/nbt-reboot.log";
-const char* const kSysTool="/var/opt/hmi/data/rw/NbtAndroidAutoRT/nbt_reset";
+const char* const kSysTool=NBT_PKG_DIR "/nbt_reset";
 // ponytail: the gateway address is a file written once (by the installer, which can send the HSFZ broadcast, or by
 // hand); a car whose gateway address changes needs the file rewritten. Finding it from the head unit is open.
-const char* const kSysGatewayFile="/var/opt/hmi/data/rw/NbtAndroidAutoRT/gateway";
+const char* const kSysGatewayFile=NBT_PKG_DIR "/gateway";
 const long kSysBootGuard=30, kSysAskWindow=120, kSysRepeatGuard=30;
 long g_sysAsk=-100000, g_sysLastRun=-100000;
 bmw::PluginApp* g_sysApp=0;

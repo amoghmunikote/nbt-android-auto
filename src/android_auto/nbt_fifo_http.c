@@ -38,6 +38,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "nbt_common.h"
 
 #define HTTP_PORT 18765
 #define LOG_FILE "http.log"
@@ -56,13 +57,6 @@ static void stopped(int signal_number)
 {
     (void)signal_number;
     stop = 1;
-}
-
-static long long now_ms(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
 static void note(const char* format, ...)
@@ -98,13 +92,13 @@ static int take_client(int first)
     static const char header[] = "HTTP/1.0 200 OK\r\nContent-Type: video/h264\r\nConnection: close\r\n\r\n";
     char request[4096];
     int fd = accept(g_server, 0, 0), used = 0, one = 1;
-    long long limit = now_ms() + 5000;
+    long long limit = nbt_now_ms() + 5000;
     if (fd < 0)
         return 0;
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
     setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
     request[0] = 0;
-    while (!strstr(request, "\r\n\r\n") && used < (int)sizeof(request) - 1 && !stop && now_ms() < limit) {
+    while (!strstr(request, "\r\n\r\n") && used < (int)sizeof(request) - 1 && !stop && nbt_now_ms() < limit) {
         fd_set set;
         struct timeval timeout = {0, 200000};
         int n;
@@ -150,8 +144,8 @@ static int send_all(const unsigned char* data, unsigned n)
     while (n && !stop && g_client >= 0) {
         int sent = send(g_client, data, n, 0);
         if (sent > 0) {
-            if (blocked && now_ms() - blocked >= 500)
-                note("player did not read for %lld ms", now_ms() - blocked);
+            if (blocked && nbt_now_ms() - blocked >= 500)
+                note("player did not read for %lld ms", nbt_now_ms() - blocked);
             blocked = 0;
             data += sent;
             n -= sent;
@@ -165,9 +159,9 @@ static int send_all(const unsigned char* data, unsigned n)
             struct timeval timeout = {0, 200000};
             int top = g_client > g_server ? g_client : g_server;
             if (!blocked)
-                blocked = now_ms();
-            if (now_ms() - blocked >= g_stall_ms) {
-                note("player did not read for %lld ms: giving up on this connection", now_ms() - blocked);
+                blocked = nbt_now_ms();
+            if (nbt_now_ms() - blocked >= g_stall_ms) {
+                note("player did not read for %lld ms: giving up on this connection", nbt_now_ms() - blocked);
                 drop_client();
                 return 0;
             }
@@ -243,8 +237,8 @@ int main(int argc, char** argv)
     unlink(RESYNC_FILE);
 
     /* the first client (the service gives the player 10 s to connect) */
-    limit = now_ms() + 60000;
-    while (g_client < 0 && !stop && now_ms() < limit) {
+    limit = nbt_now_ms() + 60000;
+    while (g_client < 0 && !stop && nbt_now_ms() < limit) {
         fd_set set;
         struct timeval timeout = {0, 200000};
         FD_ZERO(&set);
@@ -297,8 +291,8 @@ int main(int argc, char** argv)
         if (g_client < 0) {
             /* nobody connected: wait for the reconnect, meanwhile throw the stream away so the session is not held up */
             if (!alone_since)
-                alone_since = now_ms();
-            if (now_ms() - alone_since >= g_reconnect_ms) {
+                alone_since = nbt_now_ms();
+            if (nbt_now_ms() - alone_since >= g_reconnect_ms) {
                 note("no reconnect within %ld ms: ending (the service starts a new player)", g_reconnect_ms);
                 break;
             }

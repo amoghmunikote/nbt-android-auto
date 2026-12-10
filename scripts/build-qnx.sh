@@ -19,8 +19,9 @@ W=`pwd`
 OUT=$W/out
 A=$W/src/android_auto
 HMI_LIBS=${HMI_LIBS:-$HOME/.nbt-build/hmi-libs}
-CC="qcc -V4.4.2,gcc_ntox86"
-CXX="qcc -V4.4.2,gcc_ntox86_cpp -lang-c++ -O1 -Wall -D_QNX_SOURCE -Wc,-std=gnu++0x"
+COMMON="-I$W/src/common"   # nbt_common.h: shared clock, paths of the files the programs share
+CC="qcc -V4.4.2,gcc_ntox86 $COMMON"
+CXX="qcc -V4.4.2,gcc_ntox86_cpp -lang-c++ -O1 -Wall -D_QNX_SOURCE -Wc,-std=gnu++0x $COMMON"
 TLSINC="-I$W/mbedtls-3.6.7/include"
 TLSLIBS="$W/mbedtls-3.6.7/library/libmbedtls.a $W/mbedtls-3.6.7/library/libmbedx509.a $W/mbedtls-3.6.7/library/libmbedcrypto.a"
 AAINC="$TLSINC -I$W/reference/src -I$W/reference/include"
@@ -91,7 +92,7 @@ fi
 echo "== HMI plugin libNbtAndroidAuto.so"
 cd $W/src/idrive
 if test -f $HMI_LIBS/libAppFramework.A.so -a -f $HMI_LIBS/libCoreFramework.A.so; then
-  qcc -V4.4.2,gcc_ntox86_cpp-ne -O2 -Wall -Wextra -shared -fPIC -fno-exceptions -fno-rtti -Wl,-z,defs \
+  qcc -V4.4.2,gcc_ntox86_cpp-ne $COMMON -O2 -Wall -Wextra -shared -fPIC -fno-exceptions -fno-rtti -Wl,-z,defs \
     aa_entry_plugin.cpp -o $OUT/libNbtAndroidAuto.so -L$HMI_LIBS -lAppFramework.A -lCoreFramework.A
 else
   echo "SKIPPED: no libAppFramework.A.so / libCoreFramework.A.so in $HMI_LIBS (copy them from your NBT)"

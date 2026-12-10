@@ -32,6 +32,7 @@
 #include <string>
 #include <deque>
 #include <vector>
+#include "nbt_common.h"
 
 namespace {
 
@@ -209,13 +210,13 @@ void nav_write()
                      g_nav.road2.substr(0, 120).c_str(), g_nav.lanes.c_str());
     if (n <= 0)
         return;
-    int fd = open("/fs/ram3/nbt-aa-native/nav.state.tmp", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    int fd = open(NBT_RUNTIME_DIR "/nav.state.tmp", O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0)
         return;
     ssize_t w = write(fd, buf, (size_t)n);
     close(fd);
     if (w == n)
-        rename("/fs/ram3/nbt-aa-native/nav.state.tmp", "/fs/ram3/nbt-aa-native/nav.state");
+        rename(NBT_RUNTIME_DIR "/nav.state.tmp", NBT_RUNTIME_DIR "/nav.state");
 }
 
 // AASession navigation callback: one message of the navigation status channel
@@ -605,7 +606,7 @@ void focus_request(bool projected, uint32_t reason, void*)
     printf("AA_FOCUS phone asked for the native screen (reason %u): giving the projection back in 0.5 s\n",
            (unsigned)reason);
     // Ask nbt_knob to press MENU in the HMI, so the car's main menu opens instead of Android Auto restarting.
-    int mfd = open("/fs/ram3/nbt-aa-menu", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    int mfd = open(NBT_RAM_MENU, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (mfd >= 0)
         close(mfd);
     struct timespec t;
@@ -718,8 +719,8 @@ void* audio_writer(void*)
 //   0x8003 MediaPlaybackMetadata {1 song, 2 artist, 3 album, 4 album art (image file bytes), 6 duration in seconds}
 // media.state is rewritten atomically whenever something changes; "track" counts the song changes, "cover" is the size
 // of media.cover (0 = none; the picture itself is written before the state file names it).
-const char* const kMediaState = "/fs/ram3/nbt-aa-native/media.state";
-const char* const kMediaCover = "/fs/ram3/nbt-aa-native/media.cover";
+const char* const kMediaState = NBT_RUNTIME_DIR "/media.state";
+const char* const kMediaCover = NBT_RUNTIME_DIR "/media.cover";
 
 struct MediaInfo {
     int state;
@@ -998,13 +999,13 @@ void stop_live(int)
 // nbt_knob writes "R <key> <delta>" (rotary) / "K <key> <0|1>" (key up/down) lines into this FIFO.
 // Opened O_RDWR so the FIFO never reports EOF when nbt_knob is not running. Only the keys declared on input channel 7
 // are accepted: HOME 3, BACK 4, CALL 5, DPAD 19..23, SEARCH 84, ROTARY 65536, MEDIA 65537, NAVIGATION 65538.
-const char* const kInputFifo = "/fs/ram3/nbt-aa-native/input.fifo";
+const char* const kInputFifo = NBT_RUNTIME_DIR "/input.fifo";
 
 // Car day/night for Android Auto's night mode (dark maps at night; ported from valinet's fork). This NBT has no day/night
 // car data property, so the headlights stand in: the HMI plugin writes CDS controls.headlights to this file as
 // '{"headlights":N}'; 0 = day, anything else = night. Returns 1 night, 0 day, -1 unknown (no file, or an error answer:
 // keep what the phone has).
-const char* const kHeadlightsFile = "/fs/ram3/nbt-aa-headlights";
+const char* const kHeadlightsFile = NBT_RAM_HEADLIGHTS;
 int car_night()
 {
     char b[96];
@@ -1101,7 +1102,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
 
     // ---- output: live FIFO (only the one native_service creates) or capture files ----
     if (live_fifo) {
-        if (strcmp(live_fifo, "/fs/ram3/nbt-aa-native/annexb.fifo"))
+        if (strcmp(live_fifo, NBT_RUNTIME_DIR "/annexb.fifo"))
             return 2;
         struct stat st;
         if (lstat(live_fifo, &st) || !S_ISFIFO(st.st_mode))
@@ -1155,7 +1156,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         unlink(kMediaState);
         unlink(kMediaCover);
         session.setMediaStatusCallback(media_status, 0);
-        unlink("/fs/ram3/nbt-aa-native/nav.state");
+        unlink(NBT_RUNTIME_DIR "/nav.state");
         g_refocus_at = 0;
         session.setVideoFocusCallback(focus_request, 0);
         if (getenv("NBT_AA_AUDIO_FIFO")) {
@@ -1312,7 +1313,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         }
         if (!bye_until && bg_focus && now_ms() >= next_focus_check && now_ms() - start >= 2000) {
             next_focus_check = now_ms() + 250;
-            const int visible = access("/fs/ram3/nbt-aa-hidden", F_OK) != 0;
+            const int visible = access(NBT_RAM_HIDDEN, F_OK) != 0;
             if (visible != shown_state) {
                 shown_state = visible;
                 session.postVideoFocus(visible != 0);
@@ -1353,7 +1354,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
     session.stop();
     if (usb_audio) aa_audio::shutdown(); // after the session thread ended: no more frames come in
     if (c.live) {
-        unlink("/fs/ram3/nbt-aa-native/nav.state");
+        unlink(NBT_RUNTIME_DIR "/nav.state");
         unlink(kMediaState);
         unlink(kMediaCover);
     }

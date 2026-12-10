@@ -82,10 +82,11 @@
 #include "libavutil/pixdesc.h"
 #include "nbt_hwdec.h"
 #include "nbt_panel_font.h"
+#include "nbt_common.h"
 
-#define RT_DIR "/var/opt/hmi/data/rw/NbtAndroidAutoRT"
-#define HIDDEN_FILE "/fs/ram3/nbt-aa-hidden"
-#define STATE_FILE "/fs/ram3/nbt-aa-state"
+#define RT_DIR NBT_PKG_DIR
+#define HIDDEN_FILE NBT_RAM_HIDDEN
+#define STATE_FILE NBT_RAM_STATE
 #define LAYER_VIDEO 1052
 #define STREAM_ID (-28)   /* -> layer 1024, EARLYVIDEO */
 /* NBT project 2026-11-24 (F07, no camera): the first KD stream becomes the window server's "driving stream"
@@ -228,13 +229,6 @@ static struct {
 
 /* ---- helpers ---- */
 
-static long long now_us(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long long)t.tv_sec * 1000000 + t.tv_nsec / 1000;
-}
-static long long now_ms(void) { return now_us() / 1000; }
 
 static void say(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 static void say(const char* fmt, ...)
@@ -244,7 +238,7 @@ static void say(const char* fmt, ...)
     va_start(a, fmt);
     vsnprintf(line, sizeof(line), fmt, a);
     va_end(a);
-    const long long ms = now_ms();
+    const long long ms = nbt_now_ms();
     printf("%5lld.%03lld %s\n", ms / 1000 % 100000, ms % 1000, line);
     fflush(stdout);
 }
@@ -453,10 +447,10 @@ static void car_present_surface(const struct picture* p, int repeat)
     params[0] = PICTURE_FRAME;
     memcpy(params + 0xc, &p->surface, sizeof(p->surface));   /* the surface to show (0 = the one VideoFrame filled) */
     params[0x14] = 1;
-    const long long t0 = now_us();
+    const long long t0 = nbt_now_us();
     const int r = ((nv_render_fn)nv_method(g_car.nv, NV_RENDER))(g_car.nv, g_car.buffers[g_turn++ % BUFFERS], g_car.stream,
                                                                 params);
-    const long long dt = now_us() - t0;
+    const long long dt = nbt_now_us() - t0;
     if (r < 0)
         say("video: VideoRenderFrame failed 0x%08x (picture %lu, surface %p)", r, p->number, p->surface);
     if (r < 0 && g_sub_live)
@@ -487,10 +481,10 @@ static void car_present(const struct picture* p, int repeat)
     const uint8_t* planes[3] = {p->y, p->uv, 0};
     const uint32_t pitches[3] = {(uint32_t)g_car.w, (uint32_t)g_car.w, 0};
     const int64_t pts = (int64_t)++presented * 1000000 / g_opt.fps;   /* every hand-over, repeats too */
-    const long long t0 = now_us();
+    const long long t0 = nbt_now_us();
     int r = ((nv_frame_fn)nv_method(g_car.nv, NV_FRAME))(g_car.nv, g_car.stream, FORMAT_NV12, planes, pitches, pts,
                                                          PICTURE_FRAME, 0);
-    const long long dt = now_us() - t0;
+    const long long dt = nbt_now_us() - t0;
     if (r < 0) {
         say("video: VideoFrame failed 0x%08x after %lld ms (picture %lu)", r, dt / 1000, p->number);
         pthread_mutex_lock(&g_box.lock);
@@ -768,11 +762,11 @@ static void sub_commit(void)
         }
         return;
     }
-    const long long t0 = now_ms();
+    const long long t0 = nbt_now_ms();
     /* shown from time 0 to the end of time: VideoRenderFrame blends it while start <= now <= end */
     const int r = ((nv_sub_frame_fn)nv_method(g_car.nv, NV_SUB_FRAME))(g_car.nv, g_car.stream, 0, g_sub.frame, 0,
                                                                        UINT64_MAX, 0);
-    const long long dt = now_ms() - t0;
+    const long long dt = nbt_now_ms() - t0;
     if (r < 0 || dt > 200)
         say("panel: SubPictureFrame 0x%08x after %lld ms", r, dt);
     if (r < 0)
@@ -796,7 +790,7 @@ static void sub_commit(void)
  * The first line read is only the starting point. Shown for VOL_SHOW_MS after the last change (the stock timing is
  * not measured), only while Android Auto's window is shown (otherwise iDrive's own popup is on screen).
  * decoder.novolume (file in the package): never shown. */
-#define VOL_FILE "/fs/ram3/nbt-aa-volume"
+#define VOL_FILE NBT_RAM_VOLUME
 enum { VOL_W = 604, VOL_H = 84, VOL_SHOW_MS = 3000, VOL_POLL_MS = 50 };
 enum { VOL_ICON_X = 48, VOL_ICON_W = 22, VOL_ICON_H = 26 };
 enum { VOL_BAR_X = 108, VOL_BAR_Y = 11, VOL_BAR_W = VOL_W - VOL_BAR_X - 50, VOL_BAR_H = 22, VOL_GLOW = 12 };
@@ -1141,7 +1135,7 @@ static void panel_policy(void)
         g_panel.ok = 0;
         return;
     }
-    const long long now = now_ms();
+    const long long now = nbt_now_ms();
     if (now >= g_panel.text_at) {
         g_panel.text_at = now + 1000;
         settings_poll(now);
@@ -1282,29 +1276,13 @@ static int debug_interaction(long long now)
 static int pdc_on(void)
 {
     char text[160] = "";
-    const int fd = open("/fs/ram3/nbt-aa-pdc", O_RDONLY);
+    const int fd = open(NBT_RAM_PDC, O_RDONLY);
     if (fd < 0)
         return 0;
     const ssize_t n = read(fd, text, sizeof(text) - 1);
     close(fd);
     text[n > 0 ? n : 0] = 0;
     return strstr(text, "\"PDCStatus\":1") != 0;
-}
-
-/* first number in the file ('{"gear":2}'), -1 if none (valinet ddd808a, from Kammelleon/NBT-CarPlay 2abd0b7) */
-static int car_value(const char* path)
-{
-    char text[64];
-    const int fd = open(path, O_RDONLY);
-    if (fd < 0)
-        return -1;
-    const ssize_t n = read(fd, text, sizeof(text) - 1);
-    close(fd);
-    text[n > 0 ? n : 0] = 0;
-    const char* d = text;
-    while (*d && (*d < '0' || *d > '9'))
-        ++d;
-    return *d ? atoi(d) : -1;
 }
 
 /* 2: reverse just engaged (for 1 s), 1: parking assistant on, 0: neither. Our picture has to stop at once: the window server
@@ -1316,7 +1294,7 @@ static int camera_coming(long long now)
     static int gear = -1, pdc = -1;
     if (now >= read_at) {
         read_at = now + 20;
-        const int g = car_value("/fs/ram3/nbt-aa-gear"), p = car_value("/fs/ram3/nbt-aa-pdc");
+        const int g = nbt_read_int(NBT_RAM_GEAR), p = nbt_read_int(NBT_RAM_PDC);
         if (g >= 0) {
             if (g == 2 && gear != 2)
                 reverse_until = now + 1000;
@@ -1406,7 +1384,7 @@ static void pdc_policy(void)
     if (!g_pdc_release)
         return;
     static long long at;
-    const long long now = now_ms();
+    const long long now = nbt_now_ms();
     if (now < at)
         return;
     at = now + 100;
@@ -1423,7 +1401,7 @@ static void pdc_policy(void)
 static void window_policy(void)
 {
     pdc_policy();
-    const long long now = now_ms();
+    const long long now = nbt_now_ms();
     g_cam_hidden = access(HIDDEN_FILE, F_OK) == 0;
     if (g_cam_hidden)
         g_win.last_picture = 0;   /* shown again only after a picture that was posted once the picture is back */
@@ -1462,7 +1440,7 @@ static void window_policy(void)
 
 static void stats_maybe(void)
 {
-    const long long now = now_ms();
+    const long long now = nbt_now_ms();
     if (!g_stat.since)
         g_stat.since = now;
     if (now - g_stat.since < 5000)
@@ -1552,10 +1530,10 @@ static VdpStatus hw_render(VdpDecoder decoder, VdpVideoSurface target, VdpPictur
     }
     void* surface = g_hw.surf[target] ? g_hw.surf[target] : (void*)-1;
     g_hw.pts += 1000000 / g_opt.fps;
-    const long long t0 = now_us();
+    const long long t0 = nbt_now_us();
     const int r = ((nv_decode_fn)nv_method(g_car.nv, NV_DECODE))(g_car.nv, g_car.stream, list, count, g_hw.pts, 0,
                                                                 g_hw.bsp, g_hw.table, HW_HANDLES + 1, &surface);
-    const long long dt = now_us() - t0;
+    const long long dt = nbt_now_us() - t0;
     if (r < 0 || !surface || surface == (void*)-1) {
         if (g_hw.in_a_row < 3 || g_hw.in_a_row % 50 == 0)
             say("hw: VideoDecode failed 0x%08x after %lld ms (picture %lu, handle %u, %u buffers, %d slices)", r,
@@ -1733,16 +1711,16 @@ static int quiesce_drops(const uint8_t* data, size_t size)
     }
     if (g_was_hidden) {
         g_was_hidden = 0;
-        g_idr_wait_from = now_ms();
+        g_idr_wait_from = nbt_now_ms();
         say("decoder: picture back, waiting for a key frame");
     }
     if (g_idr_wait_from) {
         if (!au_has_idr(data, size)) {
-            if (now_ms() - g_idr_wait_from < 3000)
+            if (nbt_now_ms() - g_idr_wait_from < 3000)
                 return 1;
             say("decoder: no key frame in 3 s, decoding on");   /* the phone did not send one: a few damaged pictures, no freeze */
         } else
-            say("decoder: key frame, decoding again after %lld ms", now_ms() - g_idr_wait_from);
+            say("decoder: key frame, decoding again after %lld ms", nbt_now_ms() - g_idr_wait_from);
         g_idr_wait_from = 0;
     }
     return 0;
@@ -1764,9 +1742,9 @@ static void decode(uint8_t* data, size_t size)
     pkt.size = (int)size;
     int got = 0;
     ++g_stat.received;
-    const long long t0 = now_us();
+    const long long t0 = nbt_now_us();
     const int r = avcodec_decode_video2(g_dec, g_frame, &got, &pkt);
-    const long long dt = now_us() - t0;
+    const long long dt = nbt_now_us() - t0;
     g_stat.decode_us += dt;
     if (dt > g_stat.decode_max)
         g_stat.decode_max = dt;
@@ -1794,7 +1772,7 @@ static void picture_out(const AVFrame* f)
             ++g_stat.errors;
             return;
         }
-        const long long now = now_ms();
+        const long long now = nbt_now_ms();
         if (g_win.last_picture && now - g_win.last_picture >= 1000)
             say("decoder: %lld ms without a picture%s", now - g_win.last_picture, g_win.stale_said ? ", shown again" : "");
         if (!g_cam_hidden)
@@ -1835,7 +1813,7 @@ static void picture_out(const AVFrame* f)
         ++g_stat.errors;   /* larger than the stream set up for the first picture */
         return;
     }
-    const long long now = now_ms();
+    const long long now = nbt_now_ms();
     if (g_win.last_picture && now - g_win.last_picture >= 1000)
         say("decoder: %lld ms without a picture%s", now - g_win.last_picture, g_win.stale_said ? ", shown again" : "");
     if (!g_cam_hidden)
@@ -2020,11 +1998,11 @@ static int run(void)
                 say("input: %s: %s", g_opt.input, strerror(errno));
             break;
         }
-        const long long t0 = now_ms();
+        const long long t0 = nbt_now_ms();
         const int end = read_session(fd);
         close(fd);
         if (g_opt.bench) {
-            const double secs = (now_ms() - t0) / 1000.0;
+            const double secs = (nbt_now_ms() - t0) / 1000.0;
             say("bench: %lu pictures in %.2f s, %.1f pictures/s, %lu errors", g_stat.total, secs,
                 secs > 0 ? g_stat.total / secs : 0.0, g_stat.errors);
             return 0;

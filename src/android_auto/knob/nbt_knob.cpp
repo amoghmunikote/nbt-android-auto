@@ -35,11 +35,12 @@
 #include <time.h>
 #include <unistd.h>
 #include <vector>
+#include "nbt_common.h"
 
 namespace {
 volatile sig_atomic_t g_stop = 0;
 void onSignal(int) { g_stop = 1; }
-const char* g_fifo = "/fs/ram3/nbt-aa-native/input.fifo";
+const char* g_fifo = NBT_RUNTIME_DIR "/input.fifo";
 int g_fd = -1;
 pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
 unsigned g_sent = 0, g_dropped = 0;
@@ -68,7 +69,6 @@ void forward(const char* line, size_t n) {
 //     creates /fs/ram3/nbt-aa-show; the plugin then brings the picture to the front. iDrive acts on BACK only on the
 //     release. Off with the file hold-back-off in the package.
 pthread_mutex_t g_keyMx = PTHREAD_MUTEX_INITIALIZER;
-long long nowMs() { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
 uint16_t g_ccsSrc = 0, g_ccsDst = 0;     // last controller key message: controller -> HMI
 uint16_t g_hmiSrc = 0, g_hmiDev = 0;     // from the controller's periodic E5/0F C06
 uint16_t g_selfDev = 0;
@@ -81,7 +81,7 @@ int g_backLongMs = 700;
 
 bool sessionRunning() {
     char buf[160];
-    FILE* f = fopen("/fs/ram3/nbt-aa-state", "r");
+    FILE* f = fopen(NBT_RAM_STATE, "r");
     if (!f) return false;
     const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
     fclose(f);
@@ -94,7 +94,7 @@ void onC20(const nbt::most::View& m, void*) {
     pthread_mutex_lock(&g_keyMx);
     if (g_selfDev && m.dst == g_selfDev) {   // the answer to our Get: only its counter
         if (m.data[2] != 0xFF) { g_ccsCounter = m.data[2]; g_counterKnown = true; }
-    } else if (m.data[2] != 0xFF && nowMs() >= g_ownC20Until) {
+    } else if (m.data[2] != 0xFF && nbt_now_ms() >= g_ownC20Until) {
         g_ccsSrc = m.src; g_ccsDst = m.dst; g_ccsCounter = m.data[2]; g_counterKnown = true;
     }
     pthread_mutex_unlock(&g_keyMx);
@@ -133,7 +133,7 @@ void sendHmiKey(nbt::most::Client& most, uint8_t bit, const char* what) {
     const bool known = g_counterKnown;
     const uint8_t c1 = nextCounter(g_ccsCounter), c2 = nextCounter(c1);
     g_ccsCounter = c2;
-    g_ownC20Until = nowMs() + 1000;
+    g_ownC20Until = nbt_now_ms() + 1000;
     pthread_mutex_unlock(&g_keyMx);
     printf("[Knob] %s to iDrive for the HMI plugin (%04X->%04X from the %s, counters %02x %02x%s)\n", what, src, dst, from,
            c1, c2, known ? "" : ", controller silent since boot: ff first");
@@ -147,7 +147,7 @@ void sendHmiKey(nbt::most::Client& most, uint8_t bit, const char* what) {
 void hmiKeysIfNeeded(nbt::most::Client& most) {
     static int counterAsks = 0;
     static long long nextCounterAsk = 0;
-    if (most.state() == nbt::most::kUp && counterAsks < 3 && nowMs() >= nextCounterAsk) {
+    if (most.state() == nbt::most::kUp && counterAsks < 3 && nbt_now_ms() >= nextCounterAsk) {
         pthread_mutex_lock(&g_keyMx);
         const bool known = g_counterKnown;
         pthread_mutex_unlock(&g_keyMx);
@@ -161,14 +161,14 @@ void hmiKeysIfNeeded(nbt::most::Client& most) {
             const bool ok = most.send(q);
             printf("[Knob] Get E5/01 C20 to the controller 3002 (counter): %s\n", ok ? "sent" : "FAILED");
             ++counterAsks;
-            nextCounterAsk = nowMs() + (counterAsks == 1 ? 5000 : 25000);
+            nextCounterAsk = nbt_now_ms() + (counterAsks == 1 ? 5000 : 25000);
         }
     }
     char kb[8] = "";
-    if (FILE* kf = fopen("/fs/ram3/nbt-aa-hmi-key", "r")) {
+    if (FILE* kf = fopen(NBT_RAM_HMI_KEY, "r")) {
         if (!fgets(kb, sizeof(kb), kf)) kb[0] = 0;
         fclose(kf);
-        unlink("/fs/ram3/nbt-aa-hmi-key");
+        unlink(NBT_RAM_HMI_KEY);
         const unsigned bit = (unsigned)strtoul(kb, 0, 16) & 0x7F;
         if (bit) sendHmiKey(most, (uint8_t)bit, bit == 0x02 ? "BACK" : bit == 0x01 ? "MENU" : "key");
     }
@@ -214,7 +214,7 @@ bool sourceNotification(nbt::most::Client& most, bool set) {
 // exists: the HMI plugin sends iDrive's call screen (MENU, then our page again) back to Android Auto. Pause and resume only
 // with a running session; the car's source is not compared (the Apple entry's id is not known here). NBT_CALL_PAUSE=0 turns
 // the pause off (the call file stays).
-const char* const kCallFile = "/fs/ram3/nbt-aa-call";
+const char* const kCallFile = NBT_RAM_CALL;
 bool g_callPause = true;
 bool g_callActive = false, g_callPaused = false;   // under g_callMx
 int g_callPauseSource = -1;                        // under g_callMx: the main source when we paused the phone
@@ -223,7 +223,7 @@ pthread_mutex_t g_callMx = PTHREAD_MUTEX_INITIALIZER;   // the table comes on th
 bool isCallConnection(unsigned id) { return id == 0x090 || id == 0x093; }
 int mediaState() {                       // 1 stopped, 2 playing, 3 paused, -1 unknown
     char buf[512];
-    FILE* f = fopen("/fs/ram3/nbt-aa-native/media.state", "r");
+    FILE* f = fopen(NBT_RUNTIME_DIR "/media.state", "r");
     if (!f) return -1;
     const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
     fclose(f);
@@ -246,7 +246,7 @@ void callState(int call, bool other) {
             if (g_callGoneMs) printf("[Call] call still on (connection %03X)\n", call >= 0 ? call : 0xfff);
             g_callGoneMs = 0;
         } else if (!g_callGoneMs) {
-            g_callGoneMs = nowMs();
+            g_callGoneMs = nbt_now_ms();
             printf("[Call] call connection gone: the call is over if it stays gone for 2 s\n");
         }
     } else if (call >= 0) {
@@ -285,7 +285,7 @@ bool callPausedBySource(int source) {          // the main source is no longer t
 // main thread: the call connection has stayed gone for 2 s
 void callIfNeeded() {
     pthread_mutex_lock(&g_callMx);
-    if (g_callActive && g_callGoneMs && nowMs() - g_callGoneMs >= 2000) {
+    if (g_callActive && g_callGoneMs && nbt_now_ms() - g_callGoneMs >= 2000) {
         g_callActive = false;
         g_callGoneMs = 0;
         unlink(kCallFile);
@@ -335,15 +335,15 @@ void onSource(const nbt::most::View& m, void*) {
         for (size_t i = 2; i + 2 < (size_t)m.len && i < 2 + 3 * 8; i += 3)
             if (((unsigned)m.data[i] << 8 | m.data[i + 1]) == 0xb8) b8 = true;
         bool builtB8 = false;                          // audioconn wrote the id it built ("0xb8") into audio-route.built
-        if (!b8 && call < 0 && !interrupting && nowMs() - lastLost >= 5000)
-            if (FILE* bf = fopen("/fs/ram3/nbt-aa-native/audio-route.built", "r")) {
+        if (!b8 && call < 0 && !interrupting && nbt_now_ms() - lastLost >= 5000)
+            if (FILE* bf = fopen(NBT_RUNTIME_DIR "/audio-route.built", "r")) {
                 char t[32] = {0};
                 if (fgets(t, sizeof(t), bf)) builtB8 = strtoul(t, 0, 0) == 0xb8;
                 fclose(bf);
             }
-        if (builtB8 && access("/fs/ram3/nbt-aa-native/aa-usb-sound", F_OK) == 0 && sessionRunning()) {
-            lastLost = nowMs();
-            if (FILE* f = fopen("/fs/ram3/nbt-aa-native/route-lost", "w")) fclose(f);
+        if (builtB8 && access(NBT_RUNTIME_DIR "/aa-usb-sound", F_OK) == 0 && sessionRunning()) {
+            lastLost = nbt_now_ms();
+            if (FILE* f = fopen(NBT_RUNTIME_DIR "/route-lost", "w")) fclose(f);
             printf("[Source] connection b8 gone from the table while built: asking the session to build it again\n");
         }
     }
@@ -351,7 +351,7 @@ void onSource(const nbt::most::View& m, void*) {
     if (callPausedBySource(s)) callDropOwnership("main source changed");
     printf("[Source] %02X -> %02X\n", g_lastSource < 0 ? 0xFF : g_lastSource, s < 0 ? 0xFF : s);
     g_lastSource = s;
-    if (FILE* f = fopen("/fs/ram3/nbt-aa-source", "w")) {
+    if (FILE* f = fopen(NBT_RAM_SOURCE, "w")) {
         if (s >= 0) fprintf(f, "%04x\n", s); else fputs("none\n", f);
         fclose(f);
     }
@@ -363,7 +363,7 @@ void onSource(const nbt::most::View& m, void*) {
 // kRollerFile exists (native_service writes the source id) and the car is on that source: up = 88 previous, down = 87 next,
 // push = 85 play / pause (NBT_WHEEL_UP / NBT_WHEEL_DOWN / NBT_WHEEL_PUSH change the codes). On the iPod path the iPod entry has the
 // roller as before: nothing is sent then. NBT_WHEEL=0 turns the whole handler off.
-const char* const kRollerFile = "/fs/ram3/nbt-aa-roller";
+const char* const kRollerFile = NBT_RAM_ROLLER;
 // the roller turns send no track skip any more (user, 2026-11-29): 0 = no key; NBT_WHEEL_UP=88 / NBT_WHEEL_DOWN=87 bring it back
 unsigned g_wheelUp = 0, g_wheelDown = 0, g_wheelPush = 85;
 bool g_phoneDown = false, g_pushDown = false, g_wheelSeen = false;
@@ -402,7 +402,7 @@ bool wheelF6(const nbt::most::View& m) {
     }
     if (m.fkt != 0xC30 && m.fkt != 0xC31) return false;
     const uint8_t v = m.data[0];
-    const long long t = nowMs();
+    const long long t = nbt_now_ms();
     if (m.fkt == g_wheelLastFkt && v == g_wheelLastVal && t - g_wheelLastMs < 40) return true;   // the same message once per HMI receiver
     g_wheelLastFkt = m.fkt; g_wheelLastVal = v; g_wheelLastMs = t;
     if (m.fkt == 0xC30 && !g_wheelSeen) { g_wheelSeen = true; return rollerHere(); }   // the first status after the start is a baseline, no key
@@ -428,11 +428,11 @@ unsigned be16(const uint8_t* p) { return (unsigned)p[0] << 8 | p[1]; }
 // 15/0C C04 (01 pressed). Each C08 -> one line in /fs/ram3/nbt-aa-volume for nbt_decoder's volume popup:
 // "<n> <level> <max> <muted> <type>" (n counts up). Muted: the level 0 within 1 s after the mute key, until a level
 // above 0.
-const char* const kVolumeFile = "/fs/ram3/nbt-aa-volume";
+const char* const kVolumeFile = NBT_RAM_VOLUME;
 long long g_muteKeyAt = -100000;
 bool g_muted = false;
 void onMuteKey(const nbt::most::View& m, void*) {
-    if (m.len >= 1 && m.data[0] == 0x01) g_muteKeyAt = nowMs();
+    if (m.len >= 1 && m.data[0] == 0x01) g_muteKeyAt = nbt_now_ms();
 }
 void onVolume(const nbt::most::View& m, void*) {
     static unsigned long n = 0;
@@ -441,7 +441,7 @@ void onVolume(const nbt::most::View& m, void*) {
     // kind (00 entertainment, 19 only seen in calls: the telephone), maximum (1 byte); read as 16 bits the maximum was 6500
     const unsigned level = be16(m.data + 1), kind = m.data[3], max = m.data[4] ? m.data[4] : 100;
     const unsigned type = kind == 0 ? 1 : kind == 0x19 ? 2 : 0x100 + kind;
-    if (level == 0 && nowMs() - g_muteKeyAt < 1000) g_muted = true;
+    if (level == 0 && nbt_now_ms() - g_muteKeyAt < 1000) g_muted = true;
     else if (level > 0) g_muted = false;
     char line[64], tmp[64];
     const int k = snprintf(line, sizeof(line), "%lu %u %u %d %u\n", ++n, level, max, g_muted ? 1 : 0, type);
@@ -466,11 +466,11 @@ void sourceIfNeeded(nbt::most::Client& most, bool& subscribed) {
 // main loop: BACK held long enough with the picture not on screen -> show request (once per press)
 void holdBackIfNeeded() {
     pthread_mutex_lock(&g_keyMx);
-    const bool fire = g_backOutHeld && !g_backOutShown && nowMs() - g_backOutDownMs >= g_backLongMs;
+    const bool fire = g_backOutHeld && !g_backOutShown && nbt_now_ms() - g_backOutDownMs >= g_backLongMs;
     if (fire) g_backOutShown = true;
     pthread_mutex_unlock(&g_keyMx);
     if (!fire) return;
-    int fd = open("/fs/ram3/nbt-aa-show", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    int fd = open(NBT_RAM_SHOW, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) close(fd);
     printf("[Knob] BACK held %d ms: show request\n", g_backLongMs);
 }
@@ -478,15 +478,15 @@ void holdBackIfNeeded() {
 void onKnob(const nbt::car::CcsEvent& ev, void*) {
     char line[48];
     int n;
-    const bool ownKey = nowMs() < g_ownC20Until;   // a key we sent to iDrive ourselves (sendHmiKey) comes back here
+    const bool ownKey = nbt_now_ms() < g_ownC20Until;   // a key we sent to iDrive ourselves (sendHmiKey) comes back here
     if (ev.down && !ev.cancel && !ownKey) callDropOwnership("driver pressed a controller key");
     // "Hold BACK to show": BACK down with the picture not on screen while a session runs starts the timer
     // (holdBackIfNeeded); the release of a BACK that has shown the picture is not forwarded to the phone
     if (ev.keycode == nbt::AAK_BACK && ev.kind == 1) {
         pthread_mutex_lock(&g_keyMx);
-        if (ev.down && !ev.cancel && !ownKey && access("/fs/ram3/nbt-aa-hidden", F_OK) == 0 && sessionRunning() &&
-            access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/hold-back-off", F_OK) != 0) {
-            g_backOutHeld = true; g_backOutShown = false; g_backOutDownMs = nowMs();
+        if (ev.down && !ev.cancel && !ownKey && access(NBT_RAM_HIDDEN, F_OK) == 0 && sessionRunning() &&
+            access(NBT_PKG_DIR "/hold-back-off", F_OK) != 0) {
+            g_backOutHeld = true; g_backOutShown = false; g_backOutDownMs = nbt_now_ms();
         } else if (!ev.down) {
             const bool shown = g_backOutShown;
             g_backOutHeld = false; g_backOutShown = false;
@@ -496,19 +496,19 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
     }
     // a hard key that stays with iDrive (MENU, OPTION, COM, MEDIA, NAV, MAP: keycode 0) while Android Auto is on
     // screen: tell the HMI page (aa_entry_plugin) that the driver wants iDrive, so it does not pull the page back
-    if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel && !ownKey && access("/fs/ram3/nbt-aa-hidden", F_OK) != 0) {
-        int fd = open("/fs/ram3/nbt-aa-leave", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel && !ownKey && access(NBT_RAM_HIDDEN, F_OK) != 0) {
+        int fd = open(NBT_RAM_LEAVE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0) close(fd);
         // and hide the picture at once: the plugin only reacts to a focus CHANGE of its hold state, which does not come
         // when the state had already lost the focus (car 2026-11-07: MENU without effect after a while)
-        fd = open("/fs/ram3/nbt-aa-hidden", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        fd = open(NBT_RAM_HIDDEN, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0) close(fd);
         printf("[Knob] %s: leave Android Auto (iDrive key)\n", ev.what);
         return;
     }
     if (!ev.keycode) return;
     const bool release = ev.kind == 1 && !ev.down;
-    if (!release && access("/fs/ram3/nbt-aa-hidden", F_OK) == 0) {
+    if (!release && access(NBT_RAM_HIDDEN, F_OK) == 0) {
         printf("[Knob] %s ignored: Android Auto page not on screen\n", ev.what);
         return;
     }
@@ -533,8 +533,8 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
 // that nbt_a2i_play holds. So the value may also be a comparison (">80", "<80"), a rule fires once when it starts to
 // match, skip keys are only taken while Android Auto plays (media.state state=2), and one second after a forwarded key
 // the stock player is told to stop again. The file is read again whenever it has changed.
-const char* const kWheelMap = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/mfl.map";
-const char* const kMediaState = "/fs/ram3/nbt-aa-native/media.state";
+const char* const kWheelMap = NBT_PKG_DIR "/mfl.map";
+const char* const kMediaState = NBT_RUNTIME_DIR "/media.state";
 struct WheelMap { unsigned fkt, value, key; char cmp; bool active; };
 WheelMap g_wheel_map[16];
 int g_wheel_map_n = 0;
@@ -766,8 +766,8 @@ int main(int argc, char** argv) {
         long el = (long)(t.tv_sec - t0.tv_sec);
         // The phone asked for the car (the Android Auto exit icon): press MENU in the HMI,
         // as the iDrive controller would. The request is a flag file written by the session program.
-        if (access("/fs/ram3/nbt-aa-menu", F_OK) == 0) {
-            unlink("/fs/ram3/nbt-aa-menu");
+        if (access(NBT_RAM_MENU, F_OK) == 0) {
+            unlink(NBT_RAM_MENU);
             if (most.state() == nbt::most::kUp && el - last_menu >= 2) {
                 last_menu = el;
                 for (int down = 1; down >= 0; --down) {

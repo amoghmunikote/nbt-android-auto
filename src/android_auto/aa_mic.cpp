@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "nbt_common.h"
 
 namespace nbt {
 namespace mic {
@@ -57,7 +58,7 @@ bool wanted() {
 
 // session thread: never blocks
 // nbt_knob: while this file exists and another source plays, connection b8 mutes it (as for a prompt)
-const char* const kMicOpen = "/fs/ram3/nbt-aa-mic";
+const char* const kMicOpen = NBT_RAM_MIC;
 
 void onRequest(bool open, void*) {
     if (open) { if (FILE* f = fopen(kMicOpen, "w")) fclose(f); }

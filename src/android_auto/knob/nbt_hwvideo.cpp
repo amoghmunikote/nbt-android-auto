@@ -28,11 +28,11 @@
 #include <time.h>
 #include <unistd.h>
 #include <vector>
+#include "nbt_common.h"
 
 namespace {
 volatile sig_atomic_t g_stop = 0;
 void onSignal(int) { g_stop = 1; }
-long long nowMs() { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
 
 nbt::most::Msg req(uint16_t dst, uint8_t fb, uint16_t fkt, uint8_t op, const uint8_t* d, size_t n) {
     nbt::most::Msg m;
@@ -193,13 +193,13 @@ int main(int argc, char** argv) {
            vp[0], vp[1], vp[2], vp[3]);
     // apply display settings repeatedly during the first 12 s (the Cinemo window and the WAL video window appear only
     // when the decoder renders and the capture runs), then whenever the Android Auto page appears or disappears
-    const long long t0 = nowMs();
+    const long long t0 = nbt_now_ms();
     int shown = -1;
     long long nextApply = t0 + 1000, hiddenSince = 0, nextSrcCheck = t0 + 8000;
     while (!g_stop) {
-        const long long t = nowMs();
+        const long long t = nbt_now_ms();
         // hide only when the page has been away for 400 ms (BACK / side panels are put right back by the plugin)
-        bool visible = access("/fs/ram3/nbt-aa-hidden", F_OK) != 0;
+        bool visible = access(NBT_RAM_HIDDEN, F_OK) != 0;
         if (visible) hiddenSince = 0;
         else if (!hiddenSince) hiddenSince = t;
         if (!visible && shown == 1 && t - hiddenSince < 400) visible = true;

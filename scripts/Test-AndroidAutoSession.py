@@ -116,6 +116,7 @@ static int endedAdd(int value) {
     for name in ['tls_usb_probe.h', 'tls_usb_probe.cpp', 'test_tls_usb_probe.cpp', 'oneplus_aoa.c',
                  'aa_video_capture.h', 'aa_video_capture.cpp', 'test_video_capture.cpp']:
         files[name] = (ROOT / 'src/android_auto' / name).read_bytes()
+    files['nbt_common.h'] = (ROOT / 'src/common/nbt_common.h').read_bytes()
     cxx = "qcc -V4.4.2,gcc_ntox86_cpp -lang-c++ -O1 -Wall -D_QNX_SOURCE -Wc,-std=gnu++0x -Imbedtls-3.6.7/include -Ireference/src -Ireference/include"
     libs = "lib/libmbedtls.a lib/libmbedx509.a lib/libmbedcrypto.a -lsocket -lm"
     commands = ["set -e", "export QNX_HOST=/usr/qnx650/host/qnx6/x86",

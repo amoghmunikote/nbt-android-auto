@@ -26,6 +26,7 @@
 #include <sys/select.h>
 #include <time.h>
 #include <unistd.h>
+#include "nbt_common.h"
 
 #pragma pack(push, 4)
 typedef struct {
@@ -58,13 +59,6 @@ static void stopped(int n)
     stop = 1;
 }
 
-static long long ms(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
-}
-
 /* own thread: FIFO -> ring, so the Android Auto session never finds the FIFO full, whatever the output does.
  * When the ring is full the oldest sound is dropped. */
 static void* pump(void* arg)
@@ -90,7 +84,7 @@ static void* pump(void* arg)
                 ring[(head + fill) % RING] = b[i];
                 ++fill;
             }
-            last_sound = ms();
+            last_sound = nbt_now_ms();
             pthread_mutex_unlock(&lock);
         }
     }
@@ -110,7 +104,7 @@ static long long silent_for(void)
 {
     long long t;
     pthread_mutex_lock(&lock);
-    t = ms() - last_sound;
+    t = nbt_now_ms() - last_sound;
     pthread_mutex_unlock(&lock);
     return t;
 }
@@ -161,7 +155,7 @@ int main(int argc, char** argv)
     if (fifo < 0)
         return 2;
     setvbuf(stdout, 0, _IOLBF, 0);
-    last_sound = ms();
+    last_sound = nbt_now_ms();
     if (pthread_create(&pump_thread, 0, pump, 0))
         return 3;
     /* the output loop must not wait behind ordinary programs (default priority 10) */
@@ -223,13 +217,13 @@ int main(int argc, char** argv)
             continue;
         }
         printf("playing into %s (%d channels)\n", endpoint, nch);
-        opened = last_write = ms();
+        opened = last_write = nbt_now_ms();
         starved = 0;
         while (!stop && silent_for() < 2000) {
             void* buf = 0;
             size_t size = 0;
             /* no buffer from the router for 2.5 s: another client (the stock player) owns the input */
-            if (ms() - last_write > 2500) {
+            if (nbt_now_ms() - last_write > 2500) {
                 starved = 1;
                 break;
             }
@@ -266,7 +260,7 @@ int main(int argc, char** argv)
                 printf("write rc=%d\n", rc);
                 break;
             }
-            last_write = ms();
+            last_write = nbt_now_ms();
             if (primed < 2)
                 ++primed;
         }
@@ -274,7 +268,7 @@ int main(int argc, char** argv)
         pthread_mutex_lock(&lock);
         head = fill = 0; /* old sound must not be played when the next piece starts */
         pthread_mutex_unlock(&lock);
-        printf("closed after %lld s%s, %llu bytes played, %llu bytes of gaps\n", (ms() - opened) / 1000,
+        printf("closed after %lld s%s, %llu bytes played, %llu bytes of gaps\n", (nbt_now_ms() - opened) / 1000,
                starved ? " (no buffers: input owned by another player)" : "", played, gaps);
     }
     pthread_join(pump_thread, 0);

@@ -35,22 +35,17 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include "nbt_common.h"
 
 namespace {
 
 namespace cm = nbt::most::connmaster;
-const char* const kRuntimeDir = "/fs/ram3/nbt-aa-native";
+const char* const kRuntimeDir = NBT_RUNTIME_DIR;
 const uint8_t kFBlockConnMaster = cm::kFBlock;
 const uint16_t kFktBuild = cm::kFktBuild, kFktRemove = cm::kFktRemove, kFktTable = cm::kFktTable;
 
 volatile sig_atomic_t g_stop = 0;
 void onSignal(int) { g_stop = 1; }
-
-long long nowMs() {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
-}
 
 // ---- registry: where the ConnectionMaster lives ------------------------------------------------------------------
 volatile unsigned g_cmAddr = 0, g_cmInst = 0, g_regSeen = 0;
@@ -159,7 +154,7 @@ int main(int argc, char** argv) {
     if (op == 'l') {
         g_wantFkt = kFktTable;
         most.send(cm::tableGet((uint16_t)g_cmAddr, (uint8_t)g_cmInst));
-        for (long long t = nowMs() + 2000; nowMs() < t && !g_result && !g_stop;) usleep(50000);
+        for (long long t = nbt_now_ms() + 2000; nbt_now_ms() < t && !g_result && !g_stop;) usleep(50000);
         fflush(stdout);
         _exit(g_result ? 0 : 3);
     }
@@ -174,7 +169,7 @@ int main(int argc, char** argv) {
         if (op == 'b') stateFile("audio-route.failed", true, "send failed");
         fflush(stdout); _exit(4);
     }
-    for (long long t = nowMs() + 3000; nowMs() < t && !g_result && !g_stop;) usleep(50000);
+    for (long long t = nbt_now_ms() + 3000; nbt_now_ms() < t && !g_result && !g_stop;) usleep(50000);
 
     char why[64];
     int rc;

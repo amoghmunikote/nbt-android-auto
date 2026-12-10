@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "nbt_common.h"
 
 /* Cinemo output 1 = the stock video window classes that VideoApp/DisplayManager show (same as the stock USB player) */
 #define STOCK_VIDEO_OUTPUT                                                                                          \
@@ -38,13 +39,6 @@ static void stopped(int signal_number)
 {
     (void)signal_number;
     stop = 1;
-}
-
-static long long ms(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
 int main(int argc, char** argv)
@@ -115,20 +109,20 @@ int main(int argc, char** argv)
         waitpid(child, &status, 0);
         return 125;
     }
-    deadline = seconds ? ms() + seconds * 1000LL : 0;
+    deadline = seconds ? nbt_now_ms() + seconds * 1000LL : 0;
     for (;;) {
         pid_t r = waitpid(child, &status, WNOHANG);
         if (r == child)
             break;
         if (r < 0 && errno != EINTR)
             return 125;
-        if (stop || (deadline && ms() >= deadline)) {
+        if (stop || (deadline && nbt_now_ms() >= deadline)) {
             /* 4 s for a clean tear-down of the client's graph inside the shared io-nme (car 2026-11-07: after abrupt
              * session ends the next session showed no picture until a reboot; suspected leftover graph/window) */
             if (!stage) {
                 kill(-child, SIGTERM);
                 stage = 1;
-                deadline = ms() + 4000;
+                deadline = nbt_now_ms() + 4000;
                 stop = 0;
             } else {
                 kill(-child, SIGKILL);
