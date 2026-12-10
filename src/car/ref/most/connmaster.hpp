@@ -1,5 +1,5 @@
 // NBT-Project (2026-11-15): requests to the original HU_NBT's audio ConnectionMaster, FBlock 0x03, as HmiMain3D sends
-// them (offline analysis, car-docs/nbt-android-auto/AA-AUDIO-PLAN.md "Offline-Analyse"). Header only, so tests/test_connmaster.cpp checks the
+// them (offline analysis, car-docs/nbt-android-auto/AA-AUDIO-PLAN.md "Offline-Analyse"). Header only, so tests/car/test_connmaster.cpp checks the
 // exact bytes nbt_audioconn sends.
 #ifndef MOST_CONNMASTER_HPP
 #define MOST_CONNMASTER_HPP

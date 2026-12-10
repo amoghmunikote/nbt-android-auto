@@ -173,9 +173,14 @@ are kept in [experiments/](experiments/); the development log is in [car-docs hi
 
 | Path | Content |
 |---|---|
-| `src/android_auto/` | Android Auto side: USB/AOA, TLS, video capture, service, decoder runner, test programs |
-| `src/android_auto/knob/` | iDrive controller (`nbt_knob`), hardware video switch (`nbt_hwvideo`), cluster guidance (`nbt_cluster`) |
-| `src/android_auto/decoder/` | `nbt_decoder`: the 1280-wide picture (GPLv3, from valinet's fork) |
+| `src/common/` | `nbt_common.h`: the clock and the paths of the files the programs share |
+| `src/session/` | Android Auto session: USB/AOA, video capture, sound and microphone glue, `native_service`, stock-player helpers |
+| `src/tls/` | TLS over USB and the Mbed TLS crypto backend for the NBT-AAD core |
+| `src/audio/` | Phone sound in the car: A2I player, iPod-over-Bluetooth mode, Bluetooth title injection, `a2i/` for usb-sound |
+| `src/diagnostics/` | Read-only probes used while exploring the head unit |
+| `tests/` | Offline tests (QNX VM / PC); `tests/car/` for the MOST / transliteration helpers |
+| `src/car/` | iDrive controller (`nbt_knob`), hardware video switch (`nbt_hwvideo`), cluster guidance (`nbt_cluster`) |
+| `src/decoder/` | `nbt_decoder`: the 1280-wide picture (GPLv3, from valinet's fork) |
 | `src/idrive/` | HMI plugin (menu entry and page) and its resources; `reboot/` = `nbt_reset` (GPLv3, from valinet's fork) |
 | `installer/` | Installer app (Python/Tk, Windows/macOS/Linux) and payload builder |
 | `scripts/` | Build, test and diagnostic scripts (VM and car) |

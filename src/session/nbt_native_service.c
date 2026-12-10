@@ -577,7 +577,7 @@ static int restart_video_chain(Child* http, Child* decoder, Child* hwv, const ch
 
 /* ---- decoder picture path: nbt_decoder ---------------------------------------------------------------------------------- */
 
-/* nbt_decoder (src/android_auto/decoder, by valinet, GPLv3; this integration follows his fork's native_service) is
+/* nbt_decoder (src/decoder, by valinet, GPLv3; this integration follows his fork's native_service) is
  * started once and kept: across sessions (a closed FIFO only ends that session's stream) and across service restarts.
  * His car, 2026-11-18..24: started and killed per session it froze the iDrive display, and a second nbt_decoder in the
  * same boot gets no picture (the window server keeps the first stream's window). So the service leaves it running when

@@ -87,8 +87,8 @@ def main():
     out = ROOT / "build" / run_id
     out.mkdir(parents=True)
     files = fixtures()
-    files["test_tls_memory.c"] = (ROOT / "src/android_auto/test_tls_memory.c").read_bytes()
-    files["test_legacy_time.c"] = (ROOT / "src/android_auto/test_legacy_time.c").read_bytes()
+    files["test_tls_memory.c"] = (ROOT / "tests/test_tls_memory.c").read_bytes()
+    files["test_legacy_time.c"] = (ROOT / "tests/test_legacy_time.c").read_bytes()
     commands = f'''set -e
 export QNX_HOST=/usr/qnx650/host/qnx6/x86
 export QNX_TARGET=/usr/qnx650/target/qnx6

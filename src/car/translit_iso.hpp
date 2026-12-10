@@ -2,7 +2,7 @@
 // Latin-1 letters pass through (except where ISO-8859-15 differs), Latin Extended-A letters lose their marks (l-stroke,
 // caron, ogonek...), Cyrillic and Greek are transliterated (Russian, Ukrainian, Bulgarian, Serbian, Greek street names),
 // the euro sign, S/s/Z/z with caron, OE/oe and Y with diaeresis keep their ISO-8859-15 codes; everything else is '?'.
-// 2026-12-02, checked on the PC only (tests/test_translit.cpp), not car-tested.
+// 2026-12-02, checked on the PC only (tests/car/test_translit.cpp), not car-tested.
 #ifndef NBT_TRANSLIT_ISO_HPP
 #define NBT_TRANSLIT_ISO_HPP
 #include <string>

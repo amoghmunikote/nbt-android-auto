@@ -1,5 +1,5 @@
-// Checks nbt::toIso (translit_iso.hpp). Build on the PC or in the VM: c++ -I.. test_translit.cpp -o test_translit && ./test_translit
-#include "../translit_iso.hpp"
+// Checks nbt::toIso (translit_iso.hpp). Build on the PC or in the VM: c++ -Isrc/car tests/car/test_translit.cpp -o test_translit && ./test_translit
+#include "translit_iso.hpp"
 #include <stdio.h>
 static int bad = 0;
 static void eq(const char* in, const char* want) {

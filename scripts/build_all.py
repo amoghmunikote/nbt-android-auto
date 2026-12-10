@@ -5,7 +5,7 @@ What it does:
   2. downloads Mbed TLS 3.6.7 once (SHA-256 checked, cached in .local/), applies the legacy-UTCTime patch and the
      QNX configuration
   3. prepares the NBT-AAD core: upstream milestone-7 + scripts/aa_session_overlay.py + patches/*.patch + our
-     Mbed TLS crypto backend (src/android_auto/aa_cryptor_mbedtls.cpp)
+     Mbed TLS crypto backend (src/tls/aa_cryptor_mbedtls.cpp)
   4. sends everything plus src/ and scripts/build-qnx.sh to the VM and runs the build there
   5. fetches the programs into build/qnx-build-<time>/ and creates the plugin's text/image files
   6. optionally compares the result with an installer payload (byte by byte, also with symbols stripped)
@@ -121,8 +121,8 @@ def add_nbt_aad(archive, checkout):
         session = src / "aa_session.cpp"
         session.write_bytes(harden_session(session.read_bytes().decode()).encode())
         # 2. Mbed TLS crypto backend instead of upstream's OpenSSL one
-        (src / "aa_cryptor.cpp").write_bytes(text(ROOT / "src/android_auto/aa_cryptor_mbedtls.cpp"))
-        (src / "aa_cryptor.hpp").write_bytes(text(ROOT / "src/android_auto/aa_cryptor.hpp"))
+        (src / "aa_cryptor.cpp").write_bytes(text(ROOT / "src/tls/aa_cryptor_mbedtls.cpp"))
+        (src / "aa_cryptor.hpp").write_bytes(text(ROOT / "src/tls/aa_cryptor.hpp"))
         # 3. patches/*.patch (paths milestone-7/src/...)
         for patch in sorted((ROOT / "patches").glob("*.patch")):
             subprocess.run(["git", "apply", "--whitespace=nowarn", str(patch)], cwd=work, check=True)
@@ -130,14 +130,14 @@ def add_nbt_aad(archive, checkout):
         # 4. original HU_NBT audio output for usb-sound: A2I input_stereo_3 instead of the libasound shim the car does not
         #    have (PR #6, car-verified with connection 0xb8)
         for name in ("asound_device.cpp", "asound_device.hpp"):
-            (src / "audio" / name).write_bytes(text(ROOT / "src/android_auto/audio_a2i" / name))
+            (src / "audio" / name).write_bytes(text(ROOT / "src/audio/a2i" / name))
         for path in sorted((work / "milestone-7").rglob("*")):
             if path.is_file():
                 archive.add("reference/" + path.relative_to(work / "milestone-7").as_posix(), path.read_bytes())
 
 
 def add_repo_sources(archive):
-    for folder in ("src/common", "src/android_auto", "src/idrive"):
+    for folder in ("src",):
         for path in sorted((ROOT / folder).rglob("*")):
             if path.is_file() and path.suffix in (".c", ".cpp", ".h", ".hpp"):
                 archive.add(path.relative_to(ROOT).as_posix(), text(path))

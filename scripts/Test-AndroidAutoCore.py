@@ -90,8 +90,9 @@ def main():
     for name in OBJECTS:
         collect("src/" + name + ".cpp")
     files["LICENSE.md"] = (reference / "LICENSE.md").read_bytes()
-    for name in ["usb_inventory", "tls_capabilities", "connection_inventory", "accessory_window", "oneplus_aoa"]:
-        files["diagnostics/" + name + ".c"] = (ROOT / "src/android_auto" / (name + ".c")).read_bytes()
+    for name, folder in [("usb_inventory", "diagnostics"), ("tls_capabilities", "diagnostics"),
+                         ("connection_inventory", "diagnostics"), ("accessory_window", "session"), ("oneplus_aoa", "session")]:
+        files["diagnostics/" + name + ".c"] = (ROOT / "src" / folder / (name + ".c")).read_bytes()
 
     commands = ["set -u", "export QNX_HOST=/usr/qnx650/host/qnx6/x86",
                 "export QNX_TARGET=/usr/qnx650/target/qnx6",

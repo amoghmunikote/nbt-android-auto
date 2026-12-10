@@ -1,7 +1,7 @@
 #!/bin/sh
 # Started by boot.sh in the background (2026-11-23): whenever the phone's Bluetooth audio entry exists (the stock
 # Bluetooth audio driver is attached at /fs/avrcpN), nbt_bt_inject is put in front of it, so that the entry shows the
-# Android Auto title / artist / length / position / cover and reports "playing" (see src/android_auto/nbt_bt_inject.c).
+# Android Auto title / artist / length / position / cover and reports "playing" (see src/audio/nbt_bt_inject.c).
 # nbt_bt_inject ends by itself when the phone disconnects; this loop starts it again on the next connection.
 # Ends together with the Android Auto service (service.lock gone). Off: touch $P/btinject.off and restart the service.
 P=/var/opt/hmi/data/rw/NbtAndroidAutoRT

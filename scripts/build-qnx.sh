@@ -17,7 +17,7 @@ export QNX_HOST QNX_TARGET PATH
 
 W=`pwd`
 OUT=$W/out
-A=$W/src/android_auto
+S=$W/src
 HMI_LIBS=${HMI_LIBS:-$HOME/.nbt-build/hmi-libs}
 COMMON="-I$W/src/common"   # nbt_common.h: shared clock, paths of the files the programs share
 CC="qcc -V4.4.2,gcc_ntox86 $COMMON"
@@ -48,9 +48,9 @@ rm -f libnbt_aa_core.a
 ntox86-ar rcs libnbt_aa_core.a core/aa_session.o core/aa_cryptor.o core/audio_acks.o core/sdr_builder.o core/crash_handler.o   core/audio_*.o
 
 echo "== oneplus_native (USB/AOA + TLS + Android Auto session)"
-cd $A
-$CC -Wall -Wextra -DNBT_AA_TLS_HANDSHAKE -DNBT_AA_CAPTURE -c oneplus_aoa.c -o $W/oneplus_aoa.o
-$CXX $AAINC aa_video_capture.cpp aa_audio.cpp aa_mic.cpp tls_usb_probe.cpp $W/oneplus_aoa.o $W/core/aa_cryptor.o $W/libnbt_aa_core.a $TLSLIBS \
+cd $S/session
+$CC -Wall -Wextra -I$S/tls -DNBT_AA_TLS_HANDSHAKE -DNBT_AA_CAPTURE -c oneplus_aoa.c -o $W/oneplus_aoa.o
+$CXX $AAINC -I$S/tls aa_video_capture.cpp aa_audio.cpp aa_mic.cpp $S/tls/tls_usb_probe.cpp $W/oneplus_aoa.o $W/core/aa_cryptor.o $W/libnbt_aa_core.a $TLSLIBS \
   -lsocket -lm -lusbdi -o $OUT/oneplus_native
 
 echo "== native_service, decode_runner, fifo_http, accessory_window"
@@ -60,6 +60,7 @@ $CC -Wall -Wextra nbt_fifo_http.c -lsocket -o $OUT/fifo_http   # no -O: as in th
 $CC -Wall -Wextra accessory_window.c -o $OUT/accessory_window
 
 echo "== media sound and track info: nbt_a2i_play, nbt_aa_wms, nbt_ipod_tap, nbt_aa_ipod, nbt_bt_inject"
+cd $S/audio
 $CC -O2 -Wall -Wextra nbt_a2i_play.c -o $OUT/nbt_a2i_play      # sound to an amplifier input (A2I)
 $CC -O2 -Wall -Wextra nbt_aa_wms.c -lm -o $OUT/nbt_aa_wms      # own A2DP-like sound device (SBC), "iPod over Bluetooth"
 $CC -O2 -Wall -Wextra nbt_ipod_tap.c -o $OUT/nbt_ipod_tap      # filter in front of the Bluetooth audio driver
@@ -67,7 +68,7 @@ $CC -O2 -Wall -Wextra nbt_aa_ipod.c -o $OUT/nbt_aa_ipod        # Apple driver st
 $CC -Wall -Wextra nbt_bt_inject.c -o $OUT/nbt_bt_inject        # older way: titles on the Bluetooth entry (no -O, as built)
 
 echo "== nbt_knob, nbt_hwvideo, nbt_cluster (MOST/DSI)"
-cd $A/knob
+cd $S/car
 $CXX -Iref nbt_knob.cpp ref/dsi_client.cpp ref/most/client.cpp ref/car/ccs_input.cpp -o $OUT/nbt_knob
 $CXX -Iref nbt_hwvideo.cpp ref/dsi_client.cpp ref/most/client.cpp -o $OUT/nbt_hwvideo
 $CXX -Iref nbt_cluster.cpp ref/dsi_client.cpp ref/most/client.cpp -o $OUT/nbt_cluster -lm
@@ -80,7 +81,7 @@ if test ! -f ffmpeg-config/KEY; then
   echo "SKIPPED: no FFmpeg sources (build_all.py could not get them)"
 elif sh build-ffmpeg-qnx.sh > ffmpeg.log 2>&1; then
   cat ffmpeg.log
-  if ! $CC -O2 -Wall -Wextra -Wc,-std=gnu99 -I$W/ffmpeg-lib/include -I$W/ffmpeg $A/decoder/nbt_decoder.c \
+  if ! $CC -O2 -Wall -Wextra -Wc,-std=gnu99 -I$W/ffmpeg-lib/include -I$W/ffmpeg $S/decoder/nbt_decoder.c \
       $W/ffmpeg-lib/libavcodec.a $W/ffmpeg-lib/libavutil.a -lm -o $OUT/nbt_decoder; then
     echo "SKIPPED: nbt_decoder did not compile (see above)"
   fi

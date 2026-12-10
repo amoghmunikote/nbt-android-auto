@@ -1,7 +1,7 @@
 #!/bin/sh
 # FFmpeg 2.8.22 (H.264 decoder only) as static libraries for nbt_decoder, in the QNX 6.5.0 VM (no configure: see
 # scripts/ffmpeg_qnx.py). Started by build-qnx.sh in the folder build_all.py prepared:
-#   ffmpeg/          the FFmpeg files from src/android_auto/decoder/ffmpeg/sources.txt
+#   ffmpeg/          the FFmpeg files from src/decoder/ffmpeg/sources.txt
 #   ffmpeg-config/   config.h, avconfig.h, ffversion.h, objects.txt, KEY, vdpau/ (libvdpau's vdpau.h, MIT, and a
 #                    stand-in vdpau_x11.h)
 #   ffmpeg-asm/      FFmpeg's assembly as ELF objects (yasm, run by build_all.py)

@@ -8,7 +8,7 @@
 //
 // Routing (making the car actually play input_stereo_3): BrowserAudio asks for ConnectionMaster connection
 // NBT_BROWSER_CONN (0xb8) through an `audioconn`-compatible program (NBT_AUDIOCONN). The original NBT has no audioconn:
-// knob/nbt_audioconn.cpp (installed as audioconn) sends the ConnectionMaster request HmiMain3D uses (FBlock 03 Fkt 053).
+// car/nbt_audioconn.cpp (installed as audioconn) sends the ConnectionMaster request HmiMain3D uses (FBlock 03 Fkt 053).
 #ifndef NBT_AA_AUDIO_HPP
 #define NBT_AA_AUDIO_HPP
 
