@@ -190,6 +190,8 @@ void cdsLog(const char* name,const char* file,const bmw::BasicString<unsigned sh
 }
 // Night mode: this NBT has no day/night car data, so the headlights stand in. The session (aa_video_capture, car_night)
 // reads /fs/ram3/nbt-aa-headlights: headlights on = night, and tells the phone (Android Auto's night mode: dark maps).
+// Gear (valinet ddd808a): the decoder (camera_coming) hides our picture at once when reverse (2) is engaged.
+bool onGear(void*,const bmw::BasicString<unsigned short>& v){cdsLog("driving.gear","/fs/ram3/nbt-aa-gear",v);return true;}
 bool onHeadlights(void*,const bmw::BasicString<unsigned short>& v){cdsLog("controls.headlights","/fs/ram3/nbt-aa-headlights",v);return true;}
 // Parking assistant over Android Auto (valinet, car 2026-11-19..28):
 // - on: the Checker could see the hold page still visible under it and take the focus back, so the picture covered the
@@ -269,11 +271,12 @@ public:
     CdsSubscribe():app(0) {}
     void run() {
         if(!app)return;
-        bmw::BasicString<char> p("sensors.PDCStatus"),d("controls.headlights");
-        bmw::CdsDelegate dp={app,&onPdc},dd={app,&onHeadlights};
+        bmw::BasicString<char> g("driving.gear"),p("sensors.PDCStatus"),d("controls.headlights");
+        bmw::CdsDelegate dg={app,&onGear},dp={app,&onPdc},dd={app,&onHeadlights};
+        app->cdsAddPropertyChangedEventHandler(g,0,dg);
         app->cdsAddPropertyChangedEventHandler(p,0,dp);
         app->cdsAddPropertyChangedEventHandler(d,0,dd);
-        plog("CDS handlers for sensors.PDCStatus and controls.headlights registered",0);
+        plog("CDS handlers for driving.gear, sensors.PDCStatus and controls.headlights registered",0);
     }
 };
 CdsSubscribe g_cds;

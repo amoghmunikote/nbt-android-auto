@@ -1291,6 +1291,43 @@ static int pdc_on(void)
     return strstr(text, "\"PDCStatus\":1") != 0;
 }
 
+/* first number in the file ('{"gear":2}'), -1 if none (valinet ddd808a, from Kammelleon/NBT-CarPlay 2abd0b7) */
+static int car_value(const char* path)
+{
+    char text[64];
+    const int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return -1;
+    const ssize_t n = read(fd, text, sizeof(text) - 1);
+    close(fd);
+    text[n > 0 ? n : 0] = 0;
+    const char* d = text;
+    while (*d && (*d < '0' || *d > '9'))
+        ++d;
+    return *d ? atoi(d) : -1;
+}
+
+/* 2: reverse just engaged (for 1 s), 1: parking assistant on, 0: neither. Our picture has to stop at once: the window server
+ * needs about 0.25 s of silence from our stream before the camera's stream starts, otherwise it asserts when the camera closes and
+ * the head unit resets. */
+static int camera_coming(long long now)
+{
+    static long long read_at, reverse_until;
+    static int gear = -1, pdc = -1;
+    if (now >= read_at) {
+        read_at = now + 20;
+        const int g = car_value("/fs/ram3/nbt-aa-gear"), p = car_value("/fs/ram3/nbt-aa-pdc");
+        if (g >= 0) {
+            if (g == 2 && gear != 2)
+                reverse_until = now + 1000;
+            gear = g;
+        }
+        if (p >= 0)
+            pdc = p;
+    }
+    return now < reverse_until ? 2 : pdc == 1;
+}
+
 /* pdc-release (car 2026-11-30): the window server keeps two video streams only (stream[0] our placeholder, stream[1] ours); the
  * reversing camera makes a third, overwrites ours, and after the camera the window server asserts on our window 1024 and the head
  * unit resets (car-docs PDC-CRASH.md). So our stream is closed when the parking assistant comes up, before the camera can take its
@@ -1390,8 +1427,10 @@ static void window_policy(void)
     g_cam_hidden = access(HIDDEN_FILE, F_OK) == 0;
     if (g_cam_hidden)
         g_win.last_picture = 0;   /* shown again only after a picture that was posted once the picture is back */
+    const int camera = camera_coming(now);   /* 2: reverse just engaged, 1: parking assistant on */
     /* a picture of this session first: the stream still holds the previous session's last one */
-    int show = g_win.last_picture && access(HIDDEN_FILE, F_OK) != 0 && session_running(now) && !debug_interaction(now);
+    int show = g_win.last_picture && access(HIDDEN_FILE, F_OK) != 0 && session_running(now) && !debug_interaction(now) &&
+               camera != 2;
     if (show && g_opt.stale_ms && now - g_win.last_picture >= g_opt.stale_ms) {
         if (!g_win.stale_said)
             say("window: no picture for %ld ms, hidden", g_opt.stale_ms);
@@ -1403,7 +1442,7 @@ static void window_policy(void)
     else {
         if (!g_win.hide_from)
             g_win.hide_from = now + 400;
-        if (g_win.shown == 1 && now < g_win.hide_from)
+        if (g_win.shown == 1 && now < g_win.hide_from && !camera)
             show = 1;   /* not yet */
     }
     if (!g_car.ready || (show == g_win.shown && now < g_win.refresh_at)) {
@@ -1411,7 +1450,8 @@ static void window_policy(void)
         return;
     }
     if (show != g_win.shown)
-        say("window: %s", show ? "shown" : "hidden");
+        say("window: %s%s", show ? "shown" : "hidden",
+                show || !camera ? "" : camera == 2 ? " at once (reverse)" : " at once (parking assistant)");
     window_set(show);
     g_win.shown = show;
     g_win.refresh_at = now + 2000;
@@ -1856,7 +1896,7 @@ static int read_session(int fd)
             fd_set in;
             FD_ZERO(&in);
             FD_SET(fd, &in);
-            struct timeval wait = {0, 100000};
+            struct timeval wait = {0, 20000};   /* 20 ms: reverse has to be seen quickly (camera_coming) */
             if (select(fd + 1, &in, 0, 0, &wait) <= 0)
                 continue;
         }

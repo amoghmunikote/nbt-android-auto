@@ -343,6 +343,28 @@ bool aaRunning() {
     char buf[160]; size_t n = fread(buf, 1, sizeof(buf) - 1, f); fclose(f); buf[n] = 0;
     return strstr(buf, "state=running") != 0;
 }
+// now playing, written by the AA session (aa_video_capture.cpp) to NBT_NOWPLAYING_FILE: state=, song=, artist=
+struct NowPlaying { int state; std::string song, artist; };
+bool readNowPlaying(NowPlaying& np) {
+    FILE* f = fopen("/fs/ram3/nbt-aa-native/nowplaying", "r");
+    if (!f) return false;
+    np.state = 0; np.song.clear(); np.artist.clear();
+    char line[300];
+    while (fgets(line, sizeof(line), f)) {
+        size_t l = strlen(line);
+        while (l && (line[l - 1] == '\n' || line[l - 1] == '\r')) line[--l] = 0;
+        if (!strncmp(line, "state=", 6)) np.state = atoi(line + 6);
+        else if (!strncmp(line, "song=", 5)) np.song = line + 5;
+        else if (!strncmp(line, "artist=", 7)) np.artist = line + 7;
+    }
+    fclose(f);
+    return true;
+}
+// song line: one text on the HUD's or the cluster's street line
+void trackOut(bool hudMode, const std::string& line) {
+    if (hudMode) { visible(g_h.frame, true); text(g_h.street, line); }
+    else { visible(kArea, true); visible(kStreet, true); text(kStreet, line); }
+}
 std::string unitText(int u) {
     switch (u) { case 1: return "m"; case 2: case 3: return "km"; case 4: case 5: return "mi"; case 6: return "ft"; case 7: return "yd"; default: return ""; }
 }
@@ -938,6 +960,13 @@ int main(int argc, char** argv) {
     }
     long long nextDetect = 0;
     bool shown = false, barShown = false;
+    // Song line (biofotis, car 2026-12-04..08, ported 2026-12-09, not car-tested here): while Android Auto plays and nothing
+    // guides (neither the phone nor iDrive), a new track is shown in the HUD's / cluster's street line: the title for 5 s,
+    // then the artist for 5 s. Off unless the package file hud-track.on exists (read every second). No settings page.
+    const char* const trackFlag = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/hud-track.on";
+    bool trackShown = false;
+    long long trackUntil = 0, artistAt = 0, nextTrackRead = 0;
+    std::string lastTrack, trackArtist;
     int drawn = -1000; long long drawnAngle = -999; std::string drawnExits, drawnLanes;
     std::string shownStreet = "\x01", shownDist = "\x01", shownUnit = "\x01", shownShield;
     int lastBar = -1; unsigned lastBmw = 0;
@@ -963,6 +992,36 @@ int main(int argc, char** argv) {
         const bool bmw = t < g_bmwUntil;
         if (g_bmwResults != lastBmw) { if (!bmw || shown) printf("[cluster] iDrive navigation draws: yielding\n"); lastBmw = g_bmwResults; }
         const bool want = !bmw && fresh && (n.status == 1 || n.status == 3) && (demo || aaRunning());
+        {   // song line
+            const bool hudMode = hudState == 1;
+            const bool guiding = hudMode ? g_hs.shown : shown;
+            if (want || bmw) trackShown = false;   // guidance (ours or iDrive's) takes the line over: never blank it
+            else if (!demo && !guiding) {
+                if (t >= nextTrackRead) {
+                    nextTrackRead = t + 1000;
+                    NowPlaying np;
+                    const bool trackOn = access(trackFlag, F_OK) == 0;
+                    const bool playing = trackOn && readNowPlaying(np) && np.state == 2 && !np.song.empty() && aaRunning();
+                    const std::string key = np.song + "\x01" + np.artist;
+                    if (playing && key != lastTrack) {
+                        trackArtist = np.artist.empty() ? "" : fitStreet(toIso(np.artist), hudMode ? kHudStreetMax : 15);
+                        printf("[cluster] track: %s / %s\n", np.song.c_str(), np.artist.c_str());
+                        trackOut(hudMode, fitStreet(toIso(np.song), hudMode ? kHudStreetMax : 15));
+                        trackShown = true;
+                        artistAt = trackArtist.empty() ? 0 : t + 5000;
+                        trackUntil = t + (trackArtist.empty() ? 5000 : 10000);
+                    }
+                    if (playing) lastTrack = key;
+                    if (!trackOn && trackShown) trackUntil = t;   // switched off while showing
+                }
+                if (trackShown && artistAt && t >= artistAt && t < trackUntil) { trackOut(hudMode, trackArtist); artistAt = 0; }
+                if (trackShown && t >= trackUntil) {
+                    if (hudMode) { text(g_h.street, ""); visible(g_h.frame, false); }
+                    else { text(kStreet, ""); visible(kStreet, false); visible(kArea, false); }
+                    trackShown = false;
+                }
+            }
+        }
         if (hudState == 1) { hudStep(want, bmw, n); usleep(250000); continue; }
         if (want && !shown) {
             printf("[cluster] show (AA navigation active)\n");
