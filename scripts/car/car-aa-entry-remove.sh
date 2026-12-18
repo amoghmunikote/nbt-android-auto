@@ -1,6 +1,6 @@
 #!/bin/sh
 # Remove the "Android Auto" entry again (only the files the install script created) and its RAM control files.
-# Send with: python tools\nbt_request.py "tr -d '\015' | sh -s" --input-file scripts\car-aa-entry-remove.sh --timeout 30
+# Send with: python tools\nbt_request.py "tr -d '\015' | sh -s" --input-file scripts\car\car-aa-entry-remove.sh --timeout 30
 # The library may still be mapped by the running HMI: removing the directory entry is safe, the entry disappears after the
 # next normal restart. The manifest is removed first so the HMI never finds a manifest without its library.
 D=/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto

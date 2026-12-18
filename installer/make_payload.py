@@ -3,7 +3,7 @@ Usage: python installer/make_payload.py [version]
        python installer/make_payload.py [version] --built build/qnx-build-<time> [--pem-dir <folder>]
 The payload contains binaries and the head-unit TLS identity; it is not committed (see .gitignore) but bundled into the
 release builds. Rebuild libNbtAndroidAuto.so in the QNX VM after any change to src/idrive/aa_entry_plugin.cpp first.
---built takes the programs and plugin files from a scripts/build_all.py run instead of the developer's build folders;
+--built takes the programs and plugin files from a scripts/build/build_all.py run instead of the developer's build folders;
 the PEM files (public NBT-AAD head-unit identity) then come from --pem-dir (default: rt/ of an existing payload,
 e.g. unpacked from a release ZIP).
 """
@@ -65,7 +65,7 @@ FILES = [
 
 
 def built_files(built, pem_dir):
-    """FILES with the sources replaced by a scripts/build_all.py output folder."""
+    """FILES with the sources replaced by a scripts/build/build_all.py output folder."""
     programs, resources = built / 'programs', built / 'plugin-resources'
     result = []
     for source, name, target, mode in FILES:
@@ -85,7 +85,7 @@ def built_files(built, pem_dir):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('version', nargs='?', default=time.strftime('%Y.%m.%d'))
-    parser.add_argument('--built', type=Path, help='output folder of scripts/build_all.py')
+    parser.add_argument('--built', type=Path, help='output folder of scripts/build/build_all.py')
     parser.add_argument('--pem-dir', type=Path, default=OUT / 'rt', help='folder with cert.pem, key.pem, ca.pem')
     args = parser.parse_args()
     version = args.version

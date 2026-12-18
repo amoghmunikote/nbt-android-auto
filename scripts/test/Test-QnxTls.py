@@ -16,9 +16,10 @@ import time
 import urllib.request
 import uuid
 from datetime import datetime, timezone
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))   # mbedtls_legacy_time
 from mbedtls_legacy_time import patch_x509
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 VERSION = "3.6.7"
 SHA256 = "a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6"
 URL = f"https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-{VERSION}/mbedtls-{VERSION}.tar.bz2"

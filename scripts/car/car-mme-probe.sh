@@ -1,7 +1,7 @@
 #!/bin/sh
 # Read-only: how the stock media management (mcd, mme, qdb) finds and describes media sources. Text only, changes nothing.
 # NEVER add /dev/io-amp/routing|debug|diagnosis|processing here (reading them restarted the head unit).
-# Send with: python .local\nbt_request.py "tr -d '\015' | sh" --input-file scripts\car-mme-probe.sh --timeout 110 --output-file <file>
+# Send with: python .local\nbt_request.py "tr -d '\015' | sh" --input-file scripts\car\car-mme-probe.sh --timeout 110 --output-file <file>
 L=/opt/mm/lib:/opt/sys/lib:/opt/share/lib:/lib:/usr/lib
 echo "##### `date`"
 echo '##### mcd.cfg'; grep -v -e '^ *#' -e '^ *$' /etc/mcd.cfg

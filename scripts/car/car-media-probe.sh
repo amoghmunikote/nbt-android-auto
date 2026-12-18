@@ -2,7 +2,7 @@
 # Read-only: collects what is needed to plan "Android Auto as a real media source" (title in the instrument cluster, skip
 # from the steering wheel, cover) and the open Cinemo questions of 2026-11-12. Prints text only, changes nothing.
 # NEVER add /dev/io-amp/routing|debug|diagnosis|processing here (reading them restarted the head unit).
-# Send with: python .local\nbt_request.py "tr -d '\015' | sh" --input-file scripts\car-media-probe.sh --timeout 110 --output-file <file>
+# Send with: python .local\nbt_request.py "tr -d '\015' | sh" --input-file scripts\car\car-media-probe.sh --timeout 110 --output-file <file>
 P=/var/opt/hmi/data/rw/NbtAndroidAutoRT
 R=/fs/ram3/nbt-aa-native
 echo "##### `date`"

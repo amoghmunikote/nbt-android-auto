@@ -146,7 +146,7 @@ fi
 # so the flash sees a few small writes per session. The previous boot's set is kept as logs.prev.
 # Since 2026-11-11 the set of every service run is kept in $P/journal/<start time>/ (the newest 60 runs, about a week of
 # driving; each set is a few hundred KB), so the logs of a long drive can be fetched afterwards
-# (scripts/car-journal-collect.sh). While the service runs the set is refreshed once a minute, so switching the car off
+# (scripts/car/car-journal-collect.sh). While the service runs the set is refreshed once a minute, so switching the car off
 # loses at most the last minute.
 L=$P/logs
 J=$P/journal

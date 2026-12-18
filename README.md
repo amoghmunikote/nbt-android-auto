@@ -183,7 +183,10 @@ are kept in [experiments/](experiments/); the development log is in [car-docs hi
 | `src/decoder/` | `nbt_decoder`: the 1280-wide picture (GPLv3, from valinet's fork) |
 | `src/idrive/` | HMI plugin (menu entry and page) and its resources; `reboot/` = `nbt_reset` (GPLv3, from valinet's fork) |
 | `installer/` | Installer app (Python/Tk, Windows/macOS/Linux) and payload builder |
-| `scripts/` | Build, test and diagnostic scripts (VM and car) |
+| `scripts/build/` | Building the package in the QNX 6.5.0 VM (`build_all.py`) |
+| `scripts/car/` | Shell scripts that run on the head unit (boot, restart, installs, read-only probes) |
+| `scripts/host/` | Laptop tools (PowerShell / Python): SSH setup, uploading to the car, offline inspection |
+| `scripts/test/` | Offline tests run in the QNX VM |
 | `tools/` | SSH session helper for development on the car |
 | `patches/` | Small patches to the upstream NBT-AAD core |
 | (`car-docs` repo) | Technical documentation and development log, kept in a separate repository: <https://github.com/amoghmunikote/car-docs/tree/main/nbt-android-auto/> |
@@ -196,7 +199,7 @@ files and shows how they work together.
 
 Help is very welcome, especially for **sound on more phones and cars, navigation prompts** and other NBT software
 levels. Everything can be
-built from this repository with one command in a QNX 6.5.0 VM (`scripts/build_all.py`). Start with
+built from this repository with one command in a QNX 6.5.0 VM (`scripts/build/build_all.py`). Start with
 [CONTRIBUTING.md](CONTRIBUTING.md) and [DEVELOPMENT.md](https://github.com/amoghmunikote/car-docs/blob/main/nbt-android-auto/DEVELOPMENT.md).
 
 ## Support and contact

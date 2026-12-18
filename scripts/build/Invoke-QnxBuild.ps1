@@ -8,7 +8,7 @@ function Get-Sha256Hex([string]$Path) {
     try { return [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-', '') }
     finally { $stream.Dispose(); $algorithm.Dispose() }
 }
-$root = Split-Path $PSScriptRoot -Parent
+$root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $config = Join-Path $root '.local/ssh_config'
 $known = Join-Path $root '.local/known_hosts'
 if (!(Test-Path -LiteralPath $config) -or !(Test-Path -LiteralPath $known)) {

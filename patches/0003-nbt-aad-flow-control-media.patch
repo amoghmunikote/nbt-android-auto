@@ -5,7 +5,7 @@ NBT-AAD patch (2026-11-12, car-tested): video flow control and frame-rate limit,
 - AASession::setMediaStatusCallback: playback status (0x8001) and track metadata with cover (0x8003) of channel 12.
 - sdr_builder: NBT_SDR_MEDIA_KEYS=1 declares MEDIA_PLAY_PAUSE/NEXT/PREVIOUS/PLAY/PAUSE for the steering wheel keys.
 Upstream: https://github.com/Sq00ky/Supra-iDrive6-Android-Auto commit 41975f2 (PolyForm Noncommercial 1.0.0).
-Applies after scripts/aa_session_overlay.py and the patches whose names sort before this one; scripts/build_all.py does all.
+Applies after scripts/build/aa_session_overlay.py and the patches whose names sort before this one; scripts/build/build_all.py does all.
 
 diff --git a/milestone-7/src/aa_session.cpp b/milestone-7/src/aa_session.cpp
 index a2e1b34..ffff987 100644

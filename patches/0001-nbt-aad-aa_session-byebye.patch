@@ -1,7 +1,7 @@
 NBT-AAD patch: clean session end (ByeByeRequest / ByeByeResponse), adds AASession::postByeBye().
 Used by src/session/aa_video_capture.cpp since 2026-11-10 (car-tested).
 Upstream: https://github.com/Sq00ky/Supra-iDrive6-Android-Auto commit 41975f2 (PolyForm Noncommercial 1.0.0).
-Apply AFTER scripts/aa_session_overlay.py (aa_session.cpp context is the overlaid file); scripts/build_all.py does both.
+Apply AFTER scripts/build/aa_session_overlay.py (aa_session.cpp context is the overlaid file); scripts/build/build_all.py does both.
 
 diff --git a/milestone-7/src/aa_session.cpp b/milestone-7/src/aa_session.cpp
 index 8141a8c..a2e1b34 100644

@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param([switch]$CheckOnly)
 $ErrorActionPreference = 'Stop'
-$root = Split-Path $PSScriptRoot -Parent
+$root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $known = Join-Path $root '.local/known_hosts'
 $expected = 'SHA256:LrZmBXlAHJWOqKwQmPCQTLIVaEY3wbUAEjnMEDUsOew'
 foreach ($program in @('ssh.exe','scp.exe','ssh-keygen.exe')) {

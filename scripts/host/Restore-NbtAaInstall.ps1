@@ -6,10 +6,10 @@
 # sees half a plugin. Nothing is started here.
 # Since 2026-11-23 the Android Auto sound goes to the Bluetooth audio entry (sound.args "input_stereo_0 2" + sound.nostop);
 # the old iPod-in-the-snap-in tools are only written with -WithIpod.
-# Usage: powershell -ExecutionPolicy Bypass -File scripts\Restore-NbtAaInstall.ps1 [-WithIpod]
+# Usage: powershell -ExecutionPolicy Bypass -File scripts\host\Restore-NbtAaInstall.ps1 [-WithIpod]
 param([switch]$WithIpod)
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $py = if ($env:NBT_PYTHON) { $env:NBT_PYTHON } else { 'python' }
 $req = Join-Path $root '.local\nbt_request.py'
 $e = Join-Path $root 'build\aa-entry-20261106'
@@ -32,10 +32,10 @@ $files = @(
     @("$proto\key.pem", "$P/key.pem", '600', ''),
     @("$proto\ca.pem", "$P/ca.pem", '600', ''),
     @("$root\config\mfl.map", "$P/mfl.map", '644', 'text'),
-    @("$root\scripts\nbt-aa-boot.sh", "$P/boot.sh", '700', 'text'),
-    @("$root\scripts\nbt-aa-restart.sh", "$P/restart.sh", '700', 'text'),
+    @("$root\scripts\car\nbt-aa-boot.sh", "$P/boot.sh", '700', 'text'),
+    @("$root\scripts\car\nbt-aa-restart.sh", "$P/restart.sh", '700', 'text'),
     @("$e\nbt_bt_inject", "$P/nbt_bt_inject", '700', ''),
-    @("$root\scripts\nbt-aa-bt-inject.sh", "$P/bt-inject.sh", '700', 'text'),
+    @("$root\scripts\car\nbt-aa-bt-inject.sh", "$P/bt-inject.sh", '700', 'text'),
     @("$e\NbtAndroidAuto\libNbtAndroidAuto.so", "$D/libNbtAndroidAuto.so", '755', ''),
     @("$e\NbtAndroidAuto\NbtAndroidAuto.xml", "$D/NbtAndroidAuto.xml", '644', ''),
     @("$e\NbtAndroidAuto\NbtAndroidAuto_ALL_Texts.zip", "$D/NbtAndroidAuto_ALL_Texts.zip", '644', ''),

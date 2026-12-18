@@ -10,12 +10,14 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tarfile
 import time
 import uuid
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'build'))   # aa_session_overlay
 from aa_session_overlay import harden_session
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 REVISION = "41975f269b065dbdbc77af9f568387cd22b9ed27"
 
 

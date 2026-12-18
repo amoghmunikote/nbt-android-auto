@@ -2,8 +2,8 @@
 # Clean-state test for the installer: list (default) or park the development leftovers on the NBT, so the head unit
 # looks like a fresh user's NBT (only SSH access remains). Nothing is deleted: "park" MOVES the items into
 # /var/opt/hmi/data/rw/_nbt-dev-parked (outside Plugins/, so the HMI no longer loads them); "restore" moves them back.
-# Send with:  python tools\nbt_request.py "tr -d '\015' | sh -s list"   --input-file scripts\car-dev-leftovers.sh
-#             python tools\nbt_request.py "tr -d '\015' | sh -s park"   --input-file scripts\car-dev-leftovers.sh
+# Send with:  python tools\nbt_request.py "tr -d '\015' | sh -s list"   --input-file scripts\car\car-dev-leftovers.sh
+#             python tools\nbt_request.py "tr -d '\015' | sh -s park"   --input-file scripts\car\car-dev-leftovers.sh
 # Afterwards restart the NBT, then run the installer as a new user would.
 RW=/var/opt/hmi/data/rw
 PARK=$RW/_nbt-dev-parked

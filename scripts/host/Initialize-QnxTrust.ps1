@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 if ($VerifiedFingerprint -match '^MD5:([0-9a-f]{2}:){15}[0-9a-f]{2}$') { $hashMode = 'md5' }
 elseif ($VerifiedFingerprint -match '^SHA256:[A-Za-z0-9+/]{43}$') { $hashMode = 'sha256' }
 else { throw 'Supply MD5:... or SHA256:... verified at the VM console.' }
-$root = Split-Path $PSScriptRoot -Parent
+$root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $local = Join-Path $root '.local'
 New-Item -ItemType Directory -Force -Path $local | Out-Null
 $known = Join-Path $local 'known_hosts'

@@ -4,7 +4,7 @@ import unittest
 import ssl
 import tempfile
 
-spec = importlib.util.spec_from_file_location('inspection', Path(__file__).with_name('Inspect-AndroidAutoTls.py'))
+spec = importlib.util.spec_from_file_location('inspection', Path(__file__).resolve().parents[1] / 'host' / 'Inspect-AndroidAutoTls.py')
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 

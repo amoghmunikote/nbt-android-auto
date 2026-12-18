@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
-$root = Split-Path $PSScriptRoot -Parent
+$root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $status = Join-Path $root '.local/bootstrap-status.json'
 try {
     $config = Join-Path $root '.local/ssh_config'

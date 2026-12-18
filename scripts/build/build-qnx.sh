@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build every program of the installed package inside the QNX 6.5.0 VM.
 #
-# Normally started by scripts/build_all.py, which prepares the current directory:
+# Normally started by scripts/build/build_all.py, which prepares the current directory:
 #   src/                 this repository's src/ folder
 #   reference/           NBT-AAD milestone-7 src/ and include/ with our overlay and patches applied
 #   mbedtls-3.6.7/       Mbed TLS release with the legacy-UTCTime patch and the QNX config

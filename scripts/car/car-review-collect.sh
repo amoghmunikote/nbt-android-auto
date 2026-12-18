@@ -1,7 +1,7 @@
 #!/bin/sh
 # Read-only collection for the reliability review (2026-11-09): plugin logs (hold events and whether iDrive honoured
 # them), restart snapshots, capture/decoder statistics, cluster log.
-# Send with: python tools\nbt_request.py "tr -d '\015' | sh" --input-file scripts\car-review-collect.sh --timeout 90 --output-file <file>
+# Send with: python tools\nbt_request.py "tr -d '\015' | sh" --input-file scripts\car\car-review-collect.sh --timeout 90 --output-file <file>
 P=/var/opt/hmi/data/rw/NbtAndroidAutoRT
 R=/fs/ram3/nbt-aa-native
 echo "=== `date` uptime"; uptime 2>/dev/null

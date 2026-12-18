@@ -4,9 +4,9 @@ What it does:
   1. checks the NBT-AAD checkout (must be commit 41975f2, unmodified)
   2. downloads Mbed TLS 3.6.7 once (SHA-256 checked, cached in .local/), applies the legacy-UTCTime patch and the
      QNX configuration
-  3. prepares the NBT-AAD core: upstream milestone-7 + scripts/aa_session_overlay.py + patches/*.patch + our
+  3. prepares the NBT-AAD core: upstream milestone-7 + scripts/build/aa_session_overlay.py + patches/*.patch + our
      Mbed TLS crypto backend (src/tls/aa_cryptor_mbedtls.cpp)
-  4. sends everything plus src/ and scripts/build-qnx.sh to the VM and runs the build there
+  4. sends everything plus src/ and scripts/build/build-qnx.sh to the VM and runs the build there
   5. fetches the programs into build/qnx-build-<time>/ and creates the plugin's text/image files
   6. optionally compares the result with an installer payload (byte by byte, also with symbols stripped)
 
@@ -14,7 +14,7 @@ Requirements: Python 3.8+, git, OpenSSH (ssh/scp) to the VM, the VM user must no
 Example:
   git clone https://github.com/Sq00ky/Supra-iDrive6-Android-Auto .local/reference-nbt-aad
   git -C .local/reference-nbt-aad checkout 41975f269b065dbdbc77af9f568387cd22b9ed27
-  python scripts/build_all.py --host qnx-build --hmi-libs /home/nbtbuild/hmi-libs --compare installer/payload
+  python scripts/build/build_all.py --host qnx-build --hmi-libs /home/nbtbuild/hmi-libs --compare installer/payload
 """
 import argparse
 import hashlib
@@ -34,7 +34,7 @@ from ffmpeg_qnx import add_ffmpeg
 from mbedtls_legacy_time import patch_x509
 from mbedtls_empty_name import patch_x509_empty_name
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 NBT_AAD_REVISION = "41975f269b065dbdbc77af9f568387cd22b9ed27"
 MBEDTLS_VERSION = "3.6.7"
 MBEDTLS_SHA256 = "a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6"
@@ -141,7 +141,7 @@ def add_repo_sources(archive):
         for path in sorted((ROOT / folder).rglob("*")):
             if path.is_file() and path.suffix in (".c", ".cpp", ".h", ".hpp"):
                 archive.add(path.relative_to(ROOT).as_posix(), text(path))
-    archive.add("build-qnx.sh", text(ROOT / "scripts/build-qnx.sh"), 0o700)
+    archive.add("build-qnx.sh", text(ROOT / "scripts/build/build-qnx.sh"), 0o700)
 
 
 def add_expected(archive, payload):
@@ -218,8 +218,8 @@ def main():
             print("not built:", name)
     resources = out / "plugin-resources"
     subprocess.run([sys.executable, str(ROOT / "src/idrive/make_aa_entry_resources.py"), str(resources)], check=True)
-    shutil.copy(ROOT / "scripts/nbt-aa-boot.sh", programs / "boot.sh")
-    shutil.copy(ROOT / "scripts/nbt-aa-restart.sh", programs / "restart.sh")
+    shutil.copy(ROOT / "scripts/car/nbt-aa-boot.sh", programs / "boot.sh")
+    shutil.copy(ROOT / "scripts/car/nbt-aa-restart.sh", programs / "restart.sh")
     print("programs:", programs)
     print("plugin XML/manifest/texts:", resources)
     return 0

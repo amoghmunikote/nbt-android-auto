@@ -12,20 +12,20 @@ Instead:
   - FFmpeg's configure ran once on Linux (gcc -m32, yasm, same options as below); its config.h, config.asm,
     libavutil/avconfig.h and libavutil/ffversion.h were adjusted for QNX 6.5 / GCC 4.4.2 by sanitize() and are kept in
     src/decoder/ffmpeg/. Values that depend on the QNX C library are probed in the VM by
-    scripts/build-ffmpeg-qnx.sh before compiling.
+    scripts/build/build-ffmpeg-qnx.sh before compiling.
   - src/decoder/ffmpeg/sources.txt lists every FFmpeg file the build needs with its SHA-256,
     objects.txt the .c and .asm files that go into libavcodec.a and libavutil.a (the same objects
     "make libavcodec/libavcodec.a libavutil/libavutil.a" builds for this configuration).
   - build_all.py takes the files from an FFmpeg checkout at tag n2.8.22 (cloned into .local/ once), assembles the .asm
     files here with yasm 1.3.0 (the yasm on PATH, or on Windows the official yasm-1.3.0-win64.exe, downloaded once into
     .local/, SHA-256 checked) into ELF objects, and the VM compiles the .c files with qcc and puts everything into
-    libavcodec.a and libavutil.a (scripts/build-ffmpeg-qnx.sh).
+    libavcodec.a and libavutil.a (scripts/build/build-ffmpeg-qnx.sh).
 
 FFmpeg is LGPL 2.1 or later; with these options no GPL or non-free parts are enabled.
 
 Regenerate (Linux with gcc-multilib and yasm, only needed when the FFmpeg version or options change):
   mkdir cfg && cd cfg && <ffmpeg>/configure <CONFIGURE_ARGS> --cc="gcc -m32 -fno-pic -no-pie" --yasmexe=yasm
-  python3 scripts/ffmpeg_qnx.py generate <ffmpeg checkout> cfg
+  python3 scripts/build/ffmpeg_qnx.py generate <ffmpeg checkout> cfg
 """
 import hashlib
 import os
@@ -37,7 +37,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 FFMPEG_TAG = "n2.8.22"
 FFMPEG_COMMIT = "25b3a5ef00605b37f34d49007f5c463bc6882687"
 FFMPEG_GIT = "https://github.com/FFmpeg/FFmpeg.git"
@@ -204,8 +204,8 @@ def add_ffmpeg(archive):
         archive.add("ffmpeg-config/" + name, data)
         key.update(hashlib.sha256(data).digest())
     # the VM keeps the built libraries under this key, so FFmpeg is compiled again only when something changed
-    key.update(hashlib.sha256(text(ROOT / "scripts/build-ffmpeg-qnx.sh")).digest())
-    archive.add("build-ffmpeg-qnx.sh", text(ROOT / "scripts/build-ffmpeg-qnx.sh"), 0o700)
+    key.update(hashlib.sha256(text(ROOT / "scripts/build/build-ffmpeg-qnx.sh")).digest())
+    archive.add("build-ffmpeg-qnx.sh", text(ROOT / "scripts/build/build-ffmpeg-qnx.sh"), 0o700)
     archive.add("ffmpeg-config/KEY", key.hexdigest()[:16].encode() + b"\n")
 
 

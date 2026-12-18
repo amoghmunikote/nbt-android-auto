@@ -2,7 +2,7 @@
 
 Usage:
   python tools/nbt_request.py "uname -a"
-  python tools/nbt_request.py "tr -d '\\015' | sh -s" --input-file scripts/car-dev-leftovers.sh --timeout 60
+  python tools/nbt_request.py "tr -d '\\015' | sh -s" --input-file scripts/car/car-dev-leftovers.sh --timeout 60
   python tools/nbt_request.py "cat /fs/ram3/nbt-aa-boot.log" --output-file boot.log
 """
 import argparse

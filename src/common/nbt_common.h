@@ -2,7 +2,7 @@
  *
  * - nbt_now_ms() / nbt_now_us(): the monotonic clock every program uses for its timers.
  * - The files the programs use to talk to each other. A path used by more than one program belongs here, so a
- *   writer and its readers cannot drift apart. Shell scripts (scripts/nbt-aa-*.sh) still spell them out.
+ *   writer and its readers cannot drift apart. Shell scripts (scripts/car/nbt-aa-*.sh) still spell them out.
  *     NBT_RAM_*        small files in /fs/ram3 (RAM, gone at reboot)
  *     NBT_RUNTIME_DIR  the session's runtime folder (FIFOs, nav.state, media.state, ...)
  *     NBT_PKG_DIR      the installed package: programs, settings files (flag files such as hud-track.on)

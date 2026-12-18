@@ -7,7 +7,7 @@ and the QNX setup are in [DEVELOPMENT.md](https://github.com/amoghmunikote/car-d
 ## The processes on the NBT
 
 ```
-boot.sh (scripts/nbt-aa-boot.sh, started by the HMI plugin 15 s after the HMI)
+boot.sh (scripts/car/nbt-aa-boot.sh, started by the HMI plugin 15 s after the HMI)
  ├─ native_service ............ supervisor: finds the phone, starts one session after the other
  │   ├─ accessory_window ...... keeps the stock USB stack away from the phone (whole service life)
  │   ├─ nbt_knob .............. iDrive controller (MOST, observe-only) ──▶ input.fifo
@@ -21,7 +21,7 @@ boot.sh (scripts/nbt-aa-boot.sh, started by the HMI plugin 15 s after the HMI)
  │             navigation status ▶ nav.state, media status ▶ media.state
  │             media sound (PCM) ▶ audio.fifo
  │   └─ nbt_a2i_play .......... audio.fifo ▶ car amplifier (A2I); in iPod mode this is nbt_aa_wms (SBC sound device)
- ├─ iap.sh (iPod-over-Bluetooth mode, scripts/nbt-aa-iap.sh)
+ ├─ iap.sh (iPod-over-Bluetooth mode, scripts/car/nbt-aa-iap.sh)
  │   ├─ nbt_ipod_tap .......... in front of the Bluetooth audio driver: phone counts as Apple device, sound = nbt_aa_wms
  │   └─ nbt_aa_ipod ........... Apple driver stand-in: titles, cover, length, skip keys (from media.state)
  └─ nbt_cluster ............... nav.state ▶ instrument cluster (MOST HUDTerminal): arrow, distance, street, shields
@@ -65,7 +65,7 @@ The protocol itself (version exchange, TLS, service discovery, channels) is **NB
 `41975f2`). It is compiled from that upstream checkout with these changes:
 
 - `tls/aa_cryptor_mbedtls.cpp` replaces upstream `aa_cryptor.cpp` (Mbed TLS 3.6.7 instead of OpenSSL).
-- `scripts/aa_session_overlay.py` applies checked edits to upstream `aa_session.cpp` (stricter phase checks, TLS errors).
+- `scripts/build/aa_session_overlay.py` applies checked edits to upstream `aa_session.cpp` (stricter phase checks, TLS errors).
 - [patches/0001-nbt-aad-aa_session-byebye.patch](../patches/) adds the clean session end (`postByeBye`, ByeByeRequest /
   ByeByeResponse) that `aa_video_capture.cpp` uses.
 - [patches/0002-nbt-aad-sdr_builder-pixel-aspect.patch](../patches/) adds the pixel aspect ratio for the wide picture mode.
@@ -74,13 +74,13 @@ The protocol itself (version exchange, TLS, service discovery, channels) is **NB
 
 Every change to the NBT-AAD core goes into a new numbered patch here; never change the core only in the build VM.
 
-`scripts/build_all.py` applies all of this automatically and builds every program (see DEVELOPMENT.md).
-- `scripts/mbedtls_legacy_time.py` patches Mbed TLS to accept the old UTCTime format of some phone certificates.
+`scripts/build/build_all.py` applies all of this automatically and builds every program (see DEVELOPMENT.md).
+- `scripts/build/mbedtls_legacy_time.py` patches Mbed TLS to accept the old UTCTime format of some phone certificates.
 
 ## Tests and diagnostics (VM)
 
-- `../tests/test_*.c(pp)`: offline tests run in the QNX VM by `scripts/Test-QnxTls.py`,
-  `scripts/Test-AndroidAutoCore.py` and `scripts/Test-AndroidAutoSession.py` (TLS in memory, a simulated phone,
+- `../tests/test_*.c(pp)`: offline tests run in the QNX VM by `scripts/test/Test-QnxTls.py`,
+  `scripts/test/Test-AndroidAutoCore.py` and `scripts/test/Test-AndroidAutoSession.py` (TLS in memory, a simulated phone,
   certificate formats, H.264 splitting, decoder supervision).
 - `diagnostics/usb_inventory.c`, `connection_inventory.c`, `tls_capabilities.c` (all in `diagnostics/`): read-only diagnostics used while
   exploring the head unit.

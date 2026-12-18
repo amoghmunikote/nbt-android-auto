@@ -3,7 +3,7 @@
 #   $P/journal/<start time>/   one set per service run (kept: the newest 60), see nbt-aa-boot.sh
 #   $P/logs/                   the running set
 #   $P/sessions.log            why every session / decoder ended
-# Send with: python .local\nbt_request.py "tr -d '\015' | sh" --input-file scripts\car-journal-collect.sh --timeout 110 --output-file <file>
+# Send with: python .local\nbt_request.py "tr -d '\015' | sh" --input-file scripts\car\car-journal-collect.sh --timeout 110 --output-file <file>
 # Optional first argument: number of newest runs to print (default 12).
 P=/var/opt/hmi/data/rw/NbtAndroidAutoRT
 N=${1:-12}

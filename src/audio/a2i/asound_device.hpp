@@ -1,4 +1,4 @@
-// NBT-Project replacement of NBT-AAD milestone-7 src/audio/asound_device.hpp (copied over it by scripts/build_all.py).
+// NBT-Project replacement of NBT-AAD milestone-7 src/audio/asound_device.hpp (copied over it by scripts/build/build_all.py).
 // Based on: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto),
 // PolyForm-Noncommercial-1.0.0. Same class and public interface, so browser_audio.cpp is unchanged.
 //

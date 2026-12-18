@@ -1,7 +1,7 @@
 # Beta picture path on the car (2026-11-24): valinet's nbt_decoder with our service, through the open SSH session
 # (tools\nbt_ssh_session.py + tools\nbt_request.py), like Update-NbtAaPackage.ps1.
-#   powershell -ExecutionPolicy Bypass -File scripts\Install-NbtDecoderBeta.ps1 install -Source build\qnx-build-<time>\programs
-#   powershell -ExecutionPolicy Bypass -File scripts\Install-NbtDecoderBeta.ps1 remove
+#   powershell -ExecutionPolicy Bypass -File scripts\host\Install-NbtDecoderBeta.ps1 install -Source build\qnx-build-<time>\programs
+#   powershell -ExecutionPolicy Bypass -File scripts\host\Install-NbtDecoderBeta.ps1 remove
 # install: native_service, boot.sh and, if it is in -Source, oneplus_native change in the package (the old ones are kept as
 #          *.pre-decoder); new is nbt_decoder. Nothing running is touched; active
 #          after the next start of the head unit.
@@ -13,7 +13,7 @@
 # Without a PC: touch /var/opt/hmi/data/rw/NbtAndroidAutoRT/decoder.off = the old picture path from the next start.
 param([Parameter(Mandatory = $true)][ValidateSet('install', 'remove', 'page', 'page-remove')][string]$Step, [string]$Source = '')
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $py = if ($env:NBT_PYTHON) { $env:NBT_PYTHON } else { 'python' }
 $req = Join-Path $root 'tools\nbt_request.py'
 $P = '/var/opt/hmi/data/rw/NbtAndroidAutoRT'
@@ -61,7 +61,7 @@ foreach ($name in $names) {
     if ($LASTEXITCODE -ne 0 -or $answer -notmatch '^\s*(\d+)' -or $Matches[1] -ne "$size") { throw "upload of $name failed: $answer (expected $size bytes)" }
     Write-Host "uploaded $name ($size bytes)"
 }
-& $py $req "tr -d '\015' > $P/boot.sh.new && chmod 700 $P/boot.sh.new && sh -n $P/boot.sh.new && echo OK boot.sh" --input-file (Join-Path $PSScriptRoot 'nbt-aa-boot.sh') --timeout 30
+& $py $req "tr -d '\015' > $P/boot.sh.new && chmod 700 $P/boot.sh.new && sh -n $P/boot.sh.new && echo OK boot.sh" --input-file (Join-Path $root 'scripts\car\nbt-aa-boot.sh') --timeout 30
 if ($LASTEXITCODE -ne 0) { throw 'upload of boot.sh failed' }
 # the first install keeps the files from before the beta; a later one must not overwrite that copy with a beta file
 & $py $req "cd $P && { test -f native_service.pre-decoder || cp native_service native_service.pre-decoder; } && { test -f boot.sh.pre-decoder || cp boot.sh boot.sh.pre-decoder; } && { test ! -f oneplus_native.new || test -f oneplus_native.pre-decoder || cp oneplus_native oneplus_native.pre-decoder; } && for f in $names boot.sh; do mv `$f.new `$f || exit 1; done && rm -f decoder.off && ls -l $names boot.sh *.pre-decoder && echo INSTALLED" --timeout 60

@@ -16,7 +16,7 @@ import tarfile
 import time
 import uuid
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 REVISION = "41975f269b065dbdbc77af9f568387cd22b9ed27"
 TESTS = {
     "test_sdr": ["src/sdr_builder.cpp"],
