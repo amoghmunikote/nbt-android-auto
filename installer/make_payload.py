@@ -36,13 +36,13 @@ FILES = [
     (PROTO / 'cert.pem', 'rt/cert.pem', RT + '/cert.pem', '600'),
     (PROTO / 'key.pem', 'rt/key.pem', RT + '/key.pem', '600'),
     (PROTO / 'ca.pem', 'rt/ca.pem', RT + '/ca.pem', '600'),
-    (REPO / 'scripts' / 'nbt-aa-boot.sh', 'rt/boot.sh', RT + '/boot.sh', '700'),
-    (REPO / 'scripts' / 'nbt-aa-restart.sh', 'rt/restart.sh', RT + '/restart.sh', '700'),
+    (REPO / 'scripts' / 'car' / 'nbt-aa-boot.sh', 'rt/boot.sh', RT + '/boot.sh', '700'),
+    (REPO / 'scripts' / 'car' / 'nbt-aa-restart.sh', 'rt/restart.sh', RT + '/restart.sh', '700'),
     # Android Auto sound as "iPod over Bluetooth" (2026-11-24): boot.sh switches the mode on when these are present
     (ENTRY / 'nbt_aa_wms', 'rt/nbt_aa_wms', RT + '/nbt_aa_wms', '700'),
     (ENTRY / 'nbt_ipod_tap', 'rt/nbt_ipod_tap', RT + '/nbt_ipod_tap', '700'),
     (ENTRY / 'nbt_aa_ipod', 'rt/nbt_aa_ipod', RT + '/nbt_aa_ipod', '700'),
-    (REPO / 'scripts' / 'nbt-aa-iap.sh', 'rt/iap.sh', RT + '/iap.sh', '700'),
+    (REPO / 'scripts' / 'car' / 'nbt-aa-iap.sh', 'rt/iap.sh', RT + '/iap.sh', '700'),
     # 1280-wide picture (nbt_decoder), and "Restart NBT" on the page (nbt_reset): the two
     # GPLv3 programs from valinet's fork, see NOTICE.md. boot.sh uses nbt_decoder when it is present.
     (ENTRY / 'nbt_decoder', 'rt/nbt_decoder', RT + '/nbt_decoder', '700'),
