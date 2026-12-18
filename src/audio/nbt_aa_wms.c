@@ -40,6 +40,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "nbt_common.h"
+
 #define IN_RATE 48000
 #define RING (IN_RATE * 2)        /* stereo frames, 2 s */
 #define TARGET (IN_RATE / 5)       /* jitter buffer: 200 ms */
@@ -356,16 +358,10 @@ static pthread_cond_t g_q_cond = PTHREAD_COND_INITIALIZER;
 static const char* g_phone = "/dev/wms/player1";
 static const char* g_status = "status.txt";
 static volatile int g_session = 1; /* 1 = the session's sound (as before), 0 = the phone's own */
-static volatile long g_hold_until;  /* mono ms: until then neither source is handed out */
+static volatile long g_hold_until;  /* nbt_now_ms(): until then neither source is handed out (a long: read
+                                     * by other threads without a lock, one 32-bit access) */
 static volatile int g_phone_fd = -1;
 static unsigned long long g_phone_packets, g_changes;
-
-static long mono_ms(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return t.tv_sec * 1000L + t.tv_nsec / 1000000L;
-}
 
 static void queue_put(const unsigned char* packet, size_t len)
 {
@@ -424,7 +420,7 @@ static void* phone(void* arg)
             sleep(1);
             continue;
         }
-        if (!g_session && mono_ms() >= g_hold_until) {
+        if (!g_session && (long)nbt_now_ms() >= g_hold_until) {
             queue_put(packet, (size_t)n);
             ++g_phone_packets;
         }
@@ -502,7 +498,7 @@ static void* encoder(void* arg)
             }
             continue;
         }
-        if (g_session && mono_ms() >= g_hold_until)
+        if (g_session && (long)nbt_now_ms() >= g_hold_until)
             queue_put(packet, len);
         ++g_packets;
         if (!real)
@@ -582,7 +578,7 @@ static int d_devctl(resmgr_context_t* ctp, io_devctl_t* msg, iofunc_ocb_t* ocb)
 {
     if ((msg->i.dcmd & 0xffff) == 0x0520 && msg->i.nbytes >= 32) {
         uint32_t* v = (uint32_t*)_DEVCTL_DATA(msg->o);
-        const int held = mono_ms() < g_hold_until;
+        const int held = (long)nbt_now_ms() < g_hold_until;
         const int streaming = g_read_packets > 0 && !held && g_session;
         static int logged[2];
         if (!g_session && !held && g_phone_fd >= 0) { /* the phone's own stream: its status as it is */
@@ -735,7 +731,7 @@ int main(int argc, char** argv)
         for (tick = 0; tick < 4 && !g_stop; ++tick) { /* which source: looked at four times a second */
             const int on = *g_phone ? session_now() : 1;
             if (on != g_session) {
-                g_hold_until = mono_ms() + HOLD_MS;
+                g_hold_until = (long)(nbt_now_ms() + HOLD_MS);
                 g_session = on;
                 pthread_mutex_lock(&g_q_lock);
                 g_q_count = 0;

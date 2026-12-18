@@ -41,6 +41,8 @@ struct t_ocb;
 #include <time.h>
 #include <unistd.h>
 
+#include "nbt_common.h"
+
 #define MAXARMED 64
 #define MAXKEYS 512
 #define FULL_LOG 40 /* the first answers of each kind are always written, later only when they change */
@@ -51,7 +53,7 @@ struct t_ocb {
     int pid;
     char rel[96];
     unsigned seen_meta; /* --run: Android Auto title data this client already got as events */
-    long last_pos_ms;   /* --run: when it last got a position event (one per notification burst) */
+    long long last_pos_ms;   /* --run: when it last got a position event (one per notification burst) */
 };
 
 static volatile sig_atomic_t g_stop;
@@ -242,19 +244,12 @@ static size_t aa_events(unsigned char* out, size_t room, unsigned* seen, int wit
     return used;
 }
 
-static long mono_ms(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return t.tv_sec * 1000L + t.tv_nsec / 1000000L;
-}
-
 /* A phone session is on: <run>/status.txt of native_service says connecting / starting_decoder / running. The service
  * rewrites it at least every 2 s, so a file older than 10 s means the service is gone. Read at most twice a second. */
 static int session_on(void)
 {
     static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-    static long last_ms = -1000000;
+    static long long last_ms = -1000000;
     static int on;
     char path[160], line[80];
     struct stat st;
@@ -263,8 +258,8 @@ static int session_on(void)
     if (!g_run)
         return 1;
     pthread_mutex_lock(&lock);
-    if (mono_ms() - last_ms >= 500) {
-        last_ms = mono_ms();
+    if (nbt_now_ms() - last_ms >= 500) {
+        last_ms = nbt_now_ms();
         on = 0;
         snprintf(path, sizeof(path), "%s/status.txt", g_run);
         f = !stat(path, &st) && time(0) - st.st_mtime <= 10 ? fopen(path, "r") : 0;
@@ -680,7 +675,7 @@ static int t_devctl(resmgr_context_t* ctp, io_devctl_t* msg, RESMGR_OCB_T* o)
         unsigned char* mine = malloc(nbytes);
         size_t used = 0, at = 0;
         const size_t stock = rc == EOK && info > 0 ? (size_t)info : 0;
-        const long now = mono_ms();
+        const long long now = nbt_now_ms();
         const int with_position = now - o->last_pos_ms >= 400;
         const unsigned before = o->seen_meta;
         if (mine) {
