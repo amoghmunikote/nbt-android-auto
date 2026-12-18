@@ -81,7 +81,7 @@ if test ! -f ffmpeg-config/KEY; then
   echo "SKIPPED: no FFmpeg sources (build_all.py could not get them)"
 elif sh build-ffmpeg-qnx.sh > ffmpeg.log 2>&1; then
   cat ffmpeg.log
-  if ! $CC -O2 -Wall -Wextra -Wc,-std=gnu99 -I$W/ffmpeg-lib/include -I$W/ffmpeg $S/decoder/nbt_decoder.c \
+  if ! $CC -O2 -Wall -Wextra -Wc,-std=gnu99 -I$W/ffmpeg-lib/include -I$W/ffmpeg $S/decoder/nbt_decoder.c $S/decoder/nbt_decoder_overlay.c $S/decoder/nbt_decoder_hw.c \
       $W/ffmpeg-lib/libavcodec.a $W/ffmpeg-lib/libavutil.a -lm -o $OUT/nbt_decoder; then
     echo "SKIPPED: nbt_decoder did not compile (see above)"
   fi
