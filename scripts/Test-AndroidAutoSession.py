@@ -115,10 +115,14 @@ static int endedAdd(int value) {
     files["test_session_protocol.cpp"] = (ROOT / "tests/test_session_protocol.cpp").read_bytes()
     for name in ['src/tls/tls_usb_probe.h', 'src/tls/tls_usb_probe.cpp', 'tests/test_tls_usb_probe.cpp',
                  'src/session/oneplus_aoa.c', 'src/session/aa_video_capture.h', 'src/session/aa_video_capture.cpp',
+                 'src/session/aa_protobuf.hpp', 'src/session/aa_nav_status.hpp', 'src/session/aa_nav_status.cpp',
+                 'src/session/aa_media_status.hpp', 'src/session/aa_media_status.cpp', 'src/session/aa_input.hpp',
+                 'src/session/aa_input.cpp', 'src/session/aa_audio_fifo.hpp', 'src/session/aa_audio_fifo.cpp',
                  'tests/test_video_capture.cpp']:
         files[Path(name).name] = (ROOT / name).read_bytes()   # flat in the VM: the includes find each other
     files['nbt_common.h'] = (ROOT / 'src/common/nbt_common.h').read_bytes()
     cxx = "qcc -V4.4.2,gcc_ntox86_cpp -lang-c++ -O1 -Wall -D_QNX_SOURCE -Wc,-std=gnu++0x -Imbedtls-3.6.7/include -Ireference/src -Ireference/include"
+    session_glue = "aa_video_capture.cpp aa_nav_status.cpp aa_media_status.cpp aa_input.cpp aa_audio_fifo.cpp"
     libs = "lib/libmbedtls.a lib/libmbedx509.a lib/libmbedcrypto.a -lsocket -lm"
     commands = ["set -e", "export QNX_HOST=/usr/qnx650/host/qnx6/x86",
                 "export QNX_TARGET=/usr/qnx650/target/qnx6", 'export PATH="$QNX_HOST/usr/bin:$PATH"',
@@ -134,7 +138,7 @@ static int endedAdd(int value) {
                  "./test_protocol",
                  cxx + " test_tls_usb_probe.cpp tls_usb_probe.cpp reference/src/aa_cryptor.cpp " + libs + " -o test_tls_usb_probe",
                  "./test_tls_usb_probe",
-                 cxx + " test_video_capture.cpp aa_video_capture.cpp libnbt_aa_core.a " + libs + " -o test_video_capture",
+                 cxx + " test_video_capture.cpp " + session_glue + " libnbt_aa_core.a " + libs + " -o test_video_capture",
                  "./test_video_capture",
                  "qcc -V4.4.2,gcc_ntox86 -Wall -Wextra -DNBT_AA_TLS_HANDSHAKE -c oneplus_aoa.c -o oneplus_aoa.o",
                  cxx + " tls_usb_probe.cpp reference/src/aa_cryptor.cpp oneplus_aoa.o " + libs + " -lusbdi -o oneplus_tls",
@@ -142,7 +146,7 @@ static int endedAdd(int value) {
                  "if ./oneplus_tls --tls-handshake 0 2; then exit 1; else test $? -eq 3; fi",
                  "if ./oneplus_tls --discover 0 2; then exit 1; else test $? -eq 3; fi",
                  "qcc -V4.4.2,gcc_ntox86 -Wall -Wextra -DNBT_AA_TLS_HANDSHAKE -DNBT_AA_CAPTURE -c oneplus_aoa.c -o oneplus_capture.o",
-                 cxx + " aa_video_capture.cpp tls_usb_probe.cpp oneplus_capture.o libnbt_aa_core.a " + libs + " -lusbdi -o oneplus_capture",
+                 cxx + " " + session_glue + " tls_usb_probe.cpp oneplus_capture.o libnbt_aa_core.a " + libs + " -lusbdi -o oneplus_capture",
                  "./oneplus_capture --selftest",
                  "if ./oneplus_capture --capture-video 0 2; then exit 1; else test $? -eq 3; fi",
                  "echo AA_SESSION_VM_TEST_OK"]

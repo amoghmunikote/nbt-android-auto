@@ -37,7 +37,7 @@ Runtime directory: `/fs/ram3/nbt-aa-native` (RAM). Installed package: `/var/opt/
 | Program | Sources | Notes |
 |---|---|---|
 | `native_service` | `session/nbt_native_service.c` | Start here: the file header explains the whole session flow and the mode files. |
-| `oneplus_native` | `session/oneplus_aoa.c` (main, USB/AOA), `tls/tls_usb_probe.cpp` (TLS over USB), `session/aa_video_capture.cpp` (session glue: video queue, controller input, navigation), `tls/aa_cryptor_mbedtls.cpp` + the NBT-AAD core | Built with `-DNBT_AA_TLS_HANDSHAKE -DNBT_AA_CAPTURE`. |
+| `oneplus_native` | `session/oneplus_aoa.c` (main, USB/AOA), `tls/tls_usb_probe.cpp` (TLS over USB), `session/aa_video_capture.cpp` (session glue: video queue, focus, main loop) with `aa_nav_status.cpp` (navigation -> `nav.state`), `aa_media_status.cpp` (song and cover -> `media.state`), `aa_input.cpp` (controller FIFO), `aa_audio_fifo.cpp` (sound to `nbt_a2i_play`), `aa_audio.cpp` (usb-sound), `aa_mic.cpp`, `tls/aa_cryptor_mbedtls.cpp` + the NBT-AAD core | Built with `-DNBT_AA_TLS_HANDSHAKE -DNBT_AA_CAPTURE`. |
 | `nbt_decoder` | `decoder/nbt_decoder.c`, `decoder/nbt_hwdec.h`, FFmpeg 2.8.22 | GPLv3, from valinet's fork. Background: [DECODER.md](https://github.com/amoghmunikote/car-docs/blob/main/nbt-android-auto/DECODER.md). |
 | `nbt_reset` | `idrive/reboot/nbt_reset.c` | GPLv3, from valinet's fork. [idrive/reboot/README.md](idrive/reboot/README.md). |
 | `fifo_http` | `session/nbt_fifo_http.c` | Stock player path only (`decoder.off`). |
