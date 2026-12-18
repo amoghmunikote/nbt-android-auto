@@ -6,7 +6,7 @@ music shows with title and cover like a built-in source, and turn-by-turn guidan
 
 > **Status: community prototype, Android Auto only.** It works in the developer's car (BMW F07, 2014, OnePlus 7 Pro).
 > It has not been tested on other cars, other NBT software levels (I-Stufen) or NBT Evo. **Apple CarPlay was removed
-> on 2026-11-29** from the branch `tier1-from-valinet`; it is still in the git history and in releases up to
+> on 2026-11-29** on the former branch `tier1-from-valinet`, now merged into `main`; it is still in the git history and in releases up to
 > 2026.11.28. Several features below are **built with the QNX compiler only and not yet driven in a car**; they are
 > marked. Read the [disclaimer](#disclaimer) first.
 
