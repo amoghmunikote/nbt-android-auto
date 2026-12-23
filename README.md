@@ -84,7 +84,10 @@ Android Auto over Wi-Fi is not part of this project.
   - Sometimes it isn't there, for example after the head unit restarted and the gateway didn't answer. In that case
     the NBT picks another `169.254.x.x` address for itself.
   - SSH normally answers on port `22`. If you unlocked it with a USB file made by HU Tool, it's on port `31`
-    instead: enter `31` in the installer's **Port** field.
+    instead: the installer tries `31` by itself when nothing answers on `22`.
+  - **The installer makes SSH permanent.** It reads the head unit's `SYS_DEBUG` setting and, when it is off, stores
+    `0x01`, so SSH stays on port `22` without the USB stick (after the car has slept). Uninstalling leaves it on. Dealer
+    diagnostics may show an "unauthorised access" fault.
 - [ ] **SSH root access to the NBT.** The stock unit doesn't allow it, so you need to unlock it once, for example with
   FeatureInstaller and a feature code (FC), or through the debug serial port
   ([upstream's guide](https://github.com/valinet/nbt-aacp/blob/main/docs/SSH-ACCESS-SERIAL.md)).

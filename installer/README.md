@@ -16,6 +16,12 @@ The stock NBT does not accept SSH logins, so SSH has to be unlocked once:
 The root password is given in this forum thread (about the NBT Evo in the Toyota Supra):
 [SSH access guide (supramkv.com)](https://www.supramkv.com/threads/ssh-access-guide-supra-nbtevo-headunit.24190/).
 
+A USB file made with HU Tool (NBT-SSH) works too: its SSH answers on port `31`, which the installer tries by itself.
+
+**The installer makes SSH permanent**: when the head unit's `SYS_DEBUG` setting reads 0, it stores `0x01` with
+`sysetshell`, and SSH answers on port `22` from the next start after the car has slept. Uninstalling leaves it on.
+If that step fails, the install goes on and the log says so.
+
 Unlocking SSH changes the head unit's configuration. Like everything here, you do it at your own risk.
 
 ## Use

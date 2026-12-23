@@ -5,6 +5,8 @@ Writes the Android Auto package (service + iDrive's "Android Auto" page, opened 
 SSH. The user only enters the head unit's IP address and the root password; nothing is stored on the computer.
 
 What it changes on the head unit (and nothing else):
+  SYS_DEBUG=0x01                              at an install, only when it reads 0: the head unit's own setting that
+                                              keeps SSH on port 22 (stored with its sysetshell; uninstall leaves it)
   /var/opt/hmi/data/rw/NbtWiredAutoRT/        settings, logs/, snapshots/, the slot file, and the
                                                 two slots slot-a/ and slot-b/: each a complete version (the real
                                                 plugin, its XML and texts, boot.sh, the programs)
@@ -33,6 +35,7 @@ import locale
 import os
 import posixpath
 import queue
+import re
 import shlex
 import socket
 import struct
@@ -49,6 +52,8 @@ except ImportError:  # shown nicely by the GUI / CLI below
 
 APP_NAME = 'NBT Android Auto Installer'
 DEFAULT_HOST = '169.254.199.99'
+DEFAULT_PORT = 22
+STICK_PORT = 31                                 # SSH opened with the USB stick (HU Tool NBT-SSH)
 RT_DIR = '/var/opt/hmi/data/rw/NbtWiredAutoRT'
 PLUGIN_DIR = '/var/opt/hmi/data/rw/Plugins/NbtWiredAuto'
 SLOT_FILE = RT_DIR + '/slot'                    # "a" / "b": the slot the loader starts
@@ -272,6 +277,20 @@ T = {
                       'geaendert.',
                       'Another phone package is still installed on the head unit (%s). Uninstall it with its own '
                       'installer first and restart the head unit, then try again. Nothing was changed.'),
+    'ssh_check': ('Pruefe, ob SSH dauerhaft aktiv ist ...', 'Checking that SSH stays on ...'),
+    'ssh_already': ('SSH ist bereits dauerhaft aktiv (SYS_DEBUG = 1).', 'SSH is already permanent (SYS_DEBUG = 1).'),
+    'ssh_stored': ('SSH ist jetzt dauerhaft: SYS_DEBUG = 1 gespeichert. Nachdem das Auto geschlafen hat (abgeschlossen, ca. 15 '
+                   'Minuten), antwortet SSH auf Port 22 ohne USB-Stick, mit demselben Passwort. Die Werkstattdiagnose kann '
+                   'einen Fehler "unberechtigter Zugriff" anzeigen: das ist normal.',
+                   'SSH is now permanent: SYS_DEBUG = 1 stored. After the car has slept (locked, about 15 minutes), SSH '
+                   'answers on port 22 without the USB stick, same password. Dealer diagnostics may show an '
+                   '"unauthorised access" fault: that is normal.'),
+    'ssh_dry': ('Probelauf: SSH ist nicht dauerhaft (SYS_DEBUG = 0); nichts geschrieben.',
+                'Dry run: SSH is not permanent (SYS_DEBUG = 0); nothing written.'),
+    'ssh_failed': ('WARNUNG: SSH konnte nicht dauerhaft gemacht werden (%s). Android Auto wird trotzdem installiert. Ohne das '
+                   'ist SSH nach einem Neustart eventuell wieder zu.',
+                   'WARNING: SSH could not be made permanent (%s). Android Auto is installed all the same. Without this, SSH '
+                   'may be closed again after a restart.'),
     'old_payload': ('Das Paket ist von vor den Slots (2026-12-06): mit make_payload.py neu bauen.',
                     'The package is from before the slots (2026-12-06): rebuild it with make_payload.py.'),
 }
@@ -295,12 +314,27 @@ class Nbt:
         self.client = paramiko.SSHClient()
         # Lay users cannot verify host keys; the link is a direct cable to the car. The fingerprint is logged.
         self.client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-        try:
+        def connect(to):
             pkey = paramiko.RSAKey.from_private_key_file(key_file) if key_file else None
-            self.client.connect(host, port=port, username=user, password=password, pkey=pkey,
+            self.client.connect(host, port=to, username=user, password=password, pkey=pkey,
                                 disabled_algorithms={'pubkeys': ['rsa-sha2-512', 'rsa-sha2-256']} if pkey else None,
                                 look_for_keys=False, allow_agent=False, timeout=20, banner_timeout=60,
                                 auth_timeout=60)
+        try:
+            try:
+                connect(port)
+            except OSError:
+                if port != DEFAULT_PORT:
+                    raise
+                # nothing on 22: SSH opened with the USB stick and not yet permanent answers on 31
+                try:
+                    connect(STICK_PORT)
+                except OSError:
+                    pass
+                else:
+                    port = STICK_PORT
+                if port != STICK_PORT:
+                    raise
         except paramiko.AuthenticationException:
             raise InstallError('Login failed: wrong user or password.' if not GERMAN else
                                'Anmeldung fehlgeschlagen: Benutzer oder Passwort falsch.')
@@ -378,6 +412,97 @@ class Nbt:
             self.run("rm -f '%s'" % tmp, check=False)
             raise InstallError('Read-back mismatch: %s (%d of %d bytes back)' % (target, len(back), len(data)))
         self.run("chmod %s '%s' && mv '%s' '%s'" % (mode, tmp, tmp, target))
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Permanent SSH (user 2026-12-23): SSH opened with the USB stick can be gone again later. The head unit's own setting
+# SYS_DEBUG=0x01, stored with its sysetshell, keeps SSH on port 22 from the next start (community procedure for the
+# original NBT). sysetshell reads lines at its own prompt, so this goes over a terminal channel, not through Nbt.run and
+# its command check: only the fixed lines below are ever sent. It writes only after reading a clear 0, and stores only
+# after reading back 1.
+SYSET_SHELL = ('PATH=/bin:/usr/bin:/sbin:/usr/sbin:/proc/boot:/boot/bin:/opt/sys/bin; '
+               'LD_LIBRARY_PATH=/boot/lib:/lib:/usr/lib:/opt/sys/lib; export PATH LD_LIBRARY_PATH; sh')
+SYSET_PROGRAM = '/opt/sys/bin/sysetshell'
+SYSET_PROMPT = re.compile(r'syset:[^\s>]*>[ \t]*$')
+SYSET_BAD = ('not found', 'cannot', 'error', 'denied', 'invalid', 'unknown', 'fail', 'incorrect', 'no such',
+             'not allowed', 'refused')
+
+
+class Syset:
+    def __init__(self, client, log):
+        self.log = log
+        self.channel = client.get_transport().open_session(timeout=20)
+        self.channel.get_pty(term='dumb', width=120, height=40)
+        self.channel.exec_command(SYSET_SHELL)
+
+    def send(self, line, timeout=30):
+        """The answer to line (without its echo), once sysetshell's prompt is back."""
+        self.channel.sendall((line + '\n').encode('ascii'))
+        out, deadline = bytearray(), time.monotonic() + timeout
+        while True:
+            while self.channel.recv_ready():
+                out.extend(self.channel.recv(4096))
+            text = out.decode('utf-8', 'replace').replace('\r', '')
+            if SYSET_PROMPT.search(text) and not self.channel.recv_ready():
+                break
+            if time.monotonic() > deadline or self.channel.exit_status_ready():
+                raise InstallError('no sysetshell prompt after "%s"' % line)
+            time.sleep(0.05)
+        answer = text.split(line, 1)[1] if line in text else text
+        answer = SYSET_PROMPT.sub('', answer).strip()
+        self.log('  syset> %s' % line)
+        for part in answer.splitlines():
+            self.log('         %s' % part.rstrip())
+        if any(word in answer.lower() for word in SYSET_BAD):
+            raise InstallError('"%s" answered: %s' % (line, answer.splitlines()[-1].strip()))
+        return answer
+
+    def debug_value(self):
+        answer = self.send('getk SYS_DEBUG')
+        match = (re.search(r'(?m)^\s*VALUE:\s*(0x[0-9a-fA-F]+|\d+)\s*$', answer)
+                 or re.search(r'SYS_DEBUG\s*=\s*(0x[0-9a-fA-F]+|\d+)', answer)
+                 or re.search(r'(?m)^\s*(0x[0-9a-fA-F]+|[01])\s*$', answer))
+        if not match:
+            raise InstallError('the value of SYS_DEBUG could not be read')
+        value = match.group(1)
+        return int(value, 16) if value.lower().startswith('0x') else int(value)
+
+    def close(self):
+        try:
+            self.channel.sendall(b'exit\nexit\n')
+            time.sleep(0.5)
+        except OSError:
+            pass
+        self.channel.close()
+
+
+def ensure_ssh_persistent(nbt, log):
+    """Reads SYS_DEBUG and stores 1 when it is 0. Never stops the install: a failure is a warning."""
+    log(tr('ssh_check'))
+    shell = None
+    try:
+        shell = Syset(nbt.client, log)
+        shell.send(SYSET_PROGRAM)
+        shell.send('connect')
+        shell.send('login Diagnose')
+        value = shell.debug_value()
+        if value == 1:
+            log(tr('ssh_already'))
+        elif value != 0:
+            raise InstallError('unexpected value of SYS_DEBUG: %d' % value)
+        elif nbt.dry_run:
+            log(tr('ssh_dry'))
+        else:
+            shell.send('setk SYS_DEBUG=0x01')
+            if shell.debug_value() != 1:
+                raise InstallError('SYS_DEBUG did not read back as 1; not stored')
+            shell.send('store', timeout=60)
+            log(tr('ssh_stored'))
+    except Exception as exc:
+        log(tr('ssh_failed') % exc)
+    finally:
+        if shell:
+            shell.close()
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -536,6 +661,8 @@ def install(nbt, log, root='', force=False, slot=None):
         raise InstallError(tr('old_payload'))
     log('Package %s, %d files' % (manifest.get('version', '?'), len(manifest['files'])))
     preflight(nbt, log, root)
+    if not root:
+        ensure_ssh_persistent(nbt, log)
     nbt.run("chmod 700 '%s'" % (root + RT_DIR))
     running, selected = slot_state(nbt, root)
     # by default the slot not running: the running version stays as the fallback (nothing running from a slot, as
@@ -1008,7 +1135,7 @@ def main():
     parser = argparse.ArgumentParser(description=APP_NAME)
     parser.add_argument('--cli', choices=['install', 'uninstall', 'logs', 'reboot'], help='run without a window')
     parser.add_argument('--host', default=DEFAULT_HOST)
-    parser.add_argument('--port', type=int, default=22)
+    parser.add_argument('--port', type=int, default=DEFAULT_PORT)
     parser.add_argument('--user', default='root')
     parser.add_argument('--output', help='logs: target zip file')
     parser.add_argument('--force', action='store_true', help='install: write every file, also the unchanged ones')
