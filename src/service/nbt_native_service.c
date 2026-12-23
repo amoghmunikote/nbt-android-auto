@@ -44,7 +44,7 @@
  * before every connection, so the setting applies without a restart */
 #define GATE_FILE NBT_SET_GATE_ON
 #define SYSTEM_LIBRARY_PATH "/opt/sys/lib:/lib:/usr/lib"
-#define SESSION_LIBRARY_PATH "/opt/mm/lib:/opt/mm/lib/cinemo:/lib:/usr/lib"
+#define SESSION_LIBRARY_PATH "/opt/mm/lib/cinemo:/opt/mm/lib:/lib:/usr/lib"
 #define DECODER_LIBRARY_PATH "/proc/boot:/lib:/usr/lib:/opt/sys/lib"
 
 static volatile sig_atomic_t stopping;
