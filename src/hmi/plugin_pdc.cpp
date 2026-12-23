@@ -22,7 +22,35 @@ bool g_pdcFromUs=false;       // the parking assistant came up over the Android 
 
 volatile bool g_pdcBack=false; // the parking assistant went off over Android Auto (TargetPoll: see above)
 
-long long g_pdcReturnUntil=0;  // after the parking assistant's off: iDrive's return expected until then (logged)
+long long g_pdcReturnUntil=0;  // after the parking assistant: our page has to be in front until then
+
+static long long g_pdcReturnAskMs=0;   // the earliest next show request of that time
+static int g_pdcReturnAsks=0;
+
+void pdcReturnStart(long long now) {
+    unlink(kLeave);                    // a key from while the camera was up does not count
+    g_pdcReturnUntil=now+6000;
+    g_pdcReturnAskMs=now+1200;         // iDrive's own return first
+    g_pdcReturnAsks=0;
+}
+
+// TargetPoll, every 250 ms. The camera was up over Android Auto and is over: should iDrive put up another of its pages,
+// our page is asked for (twice at most). Not with the camera on again or R engaged, and not after an iDrive key
+void pdcReturnStep(Entry* e,long long now,bool running) {
+    if(!g_pdcReturnUntil)return;
+    if(g_pdcActive||access(kLeave,F_OK)==0||g_driverLeftMs>g_pdcReturnUntil-6000){g_pdcReturnUntil=0;return;}
+    if(now>g_pdcReturnUntil){
+        plog("parking assistant over: end of the wait, our page in front",e->holdFocused()?1:0);
+        g_pdcReturnUntil=0;
+        return;
+    }
+    if(running&&!e->holdFocused()&&g_gear!=kGearReverse&&now>=g_pdcReturnAskMs&&g_pdcReturnAsks<2){
+        ++g_pdcReturnAsks;
+        g_pdcReturnAskMs=now+2000;
+        touch(kShowRequest);
+        plog("parking assistant over: iDrive shows another page -> show request",g_pdcReturnAsks);
+    }
+}
 
 bool g_pdcActive=false;       // parking assistant on: never hold, picture hidden
 

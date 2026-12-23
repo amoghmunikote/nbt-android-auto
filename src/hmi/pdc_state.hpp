@@ -43,6 +43,21 @@ inline bool cameraDisplayOpening(int macroApp, bool open, bool overOurPage)
     return open && (macroApp == kParkDisplayApp || (overOurPage && (macroApp == 11 || macroApp == 12)));
 }
 
+// whether a camera display's open=1 decides the return to our page: when iDrive's active application is none of them, or
+// our page is in front (then no camera display is, whatever that application says). Our straight return skips iDrive's
+// own close, so it can still say the park display at the next reverse (valinet/nbt-aacp 7d0aede)
+inline bool parkOpenCounts(bool inMacro, bool ourPageFocused)
+{
+    return !inMacro || ourPageFocused;
+}
+
+// iDrive opening its park display again while it still counts as on, our page already off: the return saved by the
+// first open stays (valinet/nbt-aacp e384f44, from pawel20let-jpg's patch)
+inline bool preserveParkReturn(int macroApp, bool pdcOn, bool savedHold)
+{
+    return macroApp == kParkDisplayApp && pdcOn && savedHold;
+}
+
 // our page got the focus while the parking assistant counts as on: over when the gear is not R (gear -1 = not known
 // yet) and it has been on for kPdcFocusMinMs
 inline bool pdcOverOnOurFocus(bool pdcOn, int gear, long long msSinceOn)

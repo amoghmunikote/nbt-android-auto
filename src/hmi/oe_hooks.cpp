@@ -105,8 +105,11 @@ static void oeHookActivateMacroApplication(void* self,int macroApp,bool open){
     const int curApp=g_oeOrigGetActiveApp?((int(*)(void*))g_oeOrigGetActiveApp)(self):-1;
     const bool inMacro=(curApp==10||curApp==11||curApp==12);
     if(open){
-        if(!inMacro){
-            g_oeMacroSavedHold=entry.holdFocused()||g_covering?1:0;   // or over a call screen
+        if(parkOpenCounts(inMacro,entry.holdFocused())){
+            if(preserveParkReturn(macroApp,g_pdcActive,g_oeMacroSavedHold!=0))
+                plog("oe hook: park display opened again, the return to our page stays saved",macroApp);
+            else
+                g_oeMacroSavedHold=entry.holdFocused()||g_covering?1:0;   // or over a call screen
             char msg[160];
             snprintf(msg,sizeof msg,"oe hook: activateMacroApplication(app=%d, open=1) curApp=%d holdFocused=%d",
                      macroApp,curApp,g_oeMacroSavedHold);
@@ -143,7 +146,7 @@ static void oeHookActivateMacroApplication(void* self,int macroApp,bool open){
             pdcFile(2);      // nbt_decoder: over; it still waits for the camera's stream to close (window.c)
             g_pdcFromUs=false;
             g_pdcBack=false;
-            g_pdcReturnUntil=0;
+            pdcReturnStart(now_ms());   // TargetPoll: our page asked for again if this does not bring it
             const unsigned long ctx=svcObj+(unsigned long)ctxOff;
             const unsigned long ctxVt=*(unsigned int*)ctx;
             void* const sm=((void*(*)(unsigned long,int))(*(unsigned int*)(ctxVt+16)))(ctx,10);

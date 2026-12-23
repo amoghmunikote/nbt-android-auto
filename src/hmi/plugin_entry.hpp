@@ -282,6 +282,9 @@ extern long long g_pageLeftMs;
 extern long long g_pdcOnMs;
 void pdcOn(const char* why);
 void pdcFile(int st);
+class Entry;
+void pdcReturnStart(long long now);                        // the camera is over: our page has to come back
+void pdcReturnStep(Entry* e,long long now,bool running);
 bool onPdc(void*,const bmw::BasicString<unsigned short>& v);
 // iDrive's call screens. The phone's calls run over the car's own Bluetooth telephone (Android Auto itself shows them and
 // can answer them), and iDrive brings its call screen up for them (during calls iDrive takes the screen from our picture; NAV brought it back).

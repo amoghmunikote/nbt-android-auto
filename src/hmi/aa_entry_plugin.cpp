@@ -17,16 +17,12 @@ void TargetPoll::run() {
             // already back on the hold page (its focus came before the parking assistant's off; with the focus after it,
             // holdFocus shows the picture): the picture again
             if(running&&e->holdFocused()){if(unlink(kHidden)==0)plog("parking assistant off: iDrive is back on our page by itself, picture shown",0);}
-            else if(running){
-                g_pdcReturnUntil=now+6000;
-                plog("parking assistant off: waiting for iDrive to bring our page back",0);
+            if(running){
+                pdcReturnStart(now);
+                plog("parking assistant off: our page expected back",0);
             }
         }
-        if(g_pdcReturnUntil&&(e->holdFocused()||now>g_pdcReturnUntil)){
-            plog(e->holdFocused()?"parking assistant off: iDrive brought our page back":
-                 "parking assistant off: iDrive did not bring our page back within 6 s",0);
-            g_pdcReturnUntil=0;
-        }
+        pdcReturnStep(e,now,running);
     }
     {   // iDrive's call screens (see kCall)
         const long long now=now_ms();
