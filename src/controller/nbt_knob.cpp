@@ -91,6 +91,7 @@ int main(int argc, char** argv) {
     unlink(kOutWant);
     if (!trace) if (FILE* f = fopen(kAuxSourceFile, "w")) { fprintf(f, "%04x\n", g_auxSource); fclose(f); }
     if (!trace) unlink(NBT_RAM_CAR_CALL);
+    if (!trace) unlink(NBT_RAM_MUTED);
     if (!trace && (!most.addRoute(0x54, 0x00, nbt::most::kAny, nbt::most::kAny, &onBtUnit, NULL) ||
                    !most.addRoute(0x50, nbt::most::kAny, 0x700, nbt::most::kAny, &onTelephone, NULL)))
         printf("[Knob] no room for the Bluetooth routes\n");

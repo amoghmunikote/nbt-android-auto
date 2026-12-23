@@ -1,5 +1,6 @@
 // aa_media_out: Android Auto sound into one io-amp input of the NBT. See aa_media_out.hpp.
 #include "aa_media_out.hpp"
+#include "../common/nbt_paths.h"
 
 #include <dlfcn.h>
 #include <math.h>
@@ -663,7 +664,7 @@ int carSource() {
 // prompt control + prompt output (opened only while a prompt goes over b8)
 void* promptWriter(void*) {
     raisePriority("prompt");
-    bool requested = false, gaveUp = false, muteOnPrompt = false;
+    bool requested = false, gaveUp = false, muteOnPrompt = false, muted = false;
     long long requestedAt = 0, lastPrompt = 0, nextCheck = 0, nextMuteCheck = 0, lastVoiceMedia = 0;
     while (!g_stop) {
         const long long now = nowMs();
@@ -674,10 +675,12 @@ void* promptWriter(void*) {
                 muteOnPrompt = access(kPromptMuteFile, F_OK) == 0;
             }
             const int src = carSource();
+            muted = access(NBT_RAM_MUTED, F_OK) == 0;
             // Default: when listening to Android Auto (f3), mix prompts over music and duck music to 25% (matching
             // Android Auto). When "Always mute audio when announcing navigation" (prompts-mute) is ticked, always route
-            // prompts over b8 so music is muted instead.
-            const bool onAa = !muteOnPrompt && (src == -1 || src == (int)g_aaSource);
+            // prompts over b8 so music is muted instead. The radio's mute silences the main output: prompts go over b8 then,
+            // so the mute is for the music alone.
+            const bool onAa = !muted && !muteOnPrompt && (src == -1 || src == (int)g_aaSource);
             const bool voice = access(kVoice, F_OK) == 0;
             pthread_mutex_lock(&g_mx);
             const Stream& g = g_s[S_GUIDE];

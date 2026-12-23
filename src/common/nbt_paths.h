@@ -41,6 +41,7 @@
 #define NBT_RAM_PDC                 "/fs/ram3/nbt-aa-pdc"
 #define NBT_RAM_PLUGIN_LOG          "/fs/ram3/nbt-aa-plugin.log"
 #define NBT_RAM_PROMPT              "/fs/ram3/nbt-aa-prompt"
+#define NBT_RAM_MUTED               "/fs/ram3/nbt-aa-muted"   /* the radio's mute is on: prompts over b8 */
 #define NBT_RAM_PROMPT_READY        "/fs/ram3/nbt-aa-prompt-ready"
 #define NBT_RAM_RECONNECT           "/fs/ram3/nbt-aa-reconnect"
 #define NBT_RAM_REBOOT_LOG          "/fs/ram3/nbt-reboot.log"

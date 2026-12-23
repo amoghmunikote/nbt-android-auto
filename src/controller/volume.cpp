@@ -171,7 +171,12 @@ void onVolume(const nbt::most::View& m, void*) {
         return;
     }
     if (kind == 0x19) g_telVolAt = now;
-    else if (kind == 0) mutePauseIfNeeded(now);
+    else if (kind == 0) {
+        mutePauseIfNeeded(now);
+        // for aa_media_out: the mute is for the music only, navigation and the Assistant go over b8 while it is on
+        if (!g_muted) unlink(NBT_RAM_MUTED);
+        else if (FILE* f = fopen(NBT_RAM_MUTED, "w")) fclose(f);
+    }
     char line[64], tmp[64];
     const int k = snprintf(line, sizeof(line), "%lu %u %u %d %u\n", ++n, level, max, g_muted ? 1 : 0, type);
     snprintf(tmp, sizeof(tmp), "%s.tmp", kVolumeFile);
