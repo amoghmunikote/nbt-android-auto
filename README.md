@@ -26,7 +26,7 @@ Android Auto starts by itself, with sound through the car's speakers and the iDr
 | **Volume** | A compact bar at the top of the picture with the level in percent. **Show volume changes in Android Auto** in **Settings** turns it off. Not tried in a car |
 | **Mute** | The radio's on / off button also pauses the phone; pressing it again plays on. Not tried in a car |
 | **Sound** | Music and navigation through the car's speakers. Android Auto music reaches the amplifier unchanged (44.1 kHz, bit for bit at 0 dB gain); everything else goes through a high-quality resampler |
-| **Calls** | Over the car's own Bluetooth telephone, as without Android Auto: pair the phone with the car once. A call pauses the music, which plays on afterwards |
+| **Calls** | Over the car's own Bluetooth telephone, as without Android Auto. The phone pairs and connects by itself once it is plugged in ([below](#usb-and-bluetooth)). A call pauses the music, which plays on afterwards |
 | **Night mode** | Dark maps with the headlights on |
 | **Size of the interface** | **Settings** → **Advanced** → **Android Auto DPI**, 100 to 200. A change reconnects the phone |
 | **Parking sensors** | Steps aside for the parking view and comes back after |
@@ -36,9 +36,21 @@ Android Auto starts by itself, with sound through the car's speakers and the iDr
 
 **USB** carries Android Auto: the picture, music, navigation prompts and Google Assistant with the car's microphone.
 
-**Bluetooth** is only for phone calls, and only the car's own telephone function. Pair the phone in iDrive as usual. This
-software does not switch the car's Bluetooth on, off or over. Without pairing, Android Auto still works, but calls do not
-use the car's speakers and microphone.
+**Bluetooth** is only for phone calls, and only the car's own telephone function. Plugging the phone in sets it up:
+
+- **Paired, but not connected:** the phone switches its Bluetooth on and connects. If it has not after 15 seconds, the car
+  connects it.
+- **Not paired:** the car goes into pairing mode, and the phone and the car pair with each other. The car confirms only the
+  phone on the USB cable, compares the six-digit code over USB, and leaves pairing mode when the phone is connected, when it
+  is unplugged, or after 90 seconds. The phone may ask you to allow it the first time.
+- **Another phone is already the car's telephone:** the car does not disconnect it.
+
+This is **not tried in a car**. The messages to the car are the ones iDrive's own Bluetooth menu sends, read from the head
+unit's software; how the car's Bluetooth module answers them can only be seen in the car. If it does not work, pair the phone
+in iDrive as usual. Right after the first installation the software has to learn the car's Bluetooth address: if the phone was
+plugged in before that, plug it in again. An empty file `bt-pair-off` in the package's folder
+(`/var/opt/hmi/data/rw/NbtWiredAutoRT`) turns all of this off. Without pairing, Android Auto still works, but calls do not use
+the car's speakers and microphone.
 
 Android Auto over Wi-Fi is not part of this project.
 
@@ -103,7 +115,7 @@ Android Auto over Wi-Fi is not part of this project.
 6. **Plug the phone into the car's USB port**, unlock it and accept Android Auto's questions. The Android Auto screen
    shows on two lines what it's doing. If it isn't there, open it from <kbd>MENU</kbd> → **Multimedia** → **Android Auto**.
    - If it says to reconnect the phone, unplug it for more than 10 seconds.
-7. **For calls, pair the phone** with the car's Bluetooth, if it isn't already.
+7. **For calls**, the phone and the car's Bluetooth pair by themselves. If they don't, pair them in iDrive.
 
 **Updating:** build the new version and run its installer the same way. Your settings stay.
 

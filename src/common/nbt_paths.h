@@ -7,6 +7,10 @@
 
 /* RAM, gone at the next reboot: state and requests between the programs */
 #define NBT_RAM_AUXSOURCE           "/fs/ram3/nbt-aa-auxsource"
+#define NBT_RAM_BT_CODE             "/fs/ram3/nbt-aa-bt-code"
+#define NBT_RAM_BT_OWN_ADDR         "/fs/ram3/nbt-aa-bt-own-addr"
+#define NBT_RAM_BT_REPLY            "/fs/ram3/nbt-aa-bt-reply"
+#define NBT_RAM_BT_REQUEST          "/fs/ram3/nbt-aa-bt-request"
 #define NBT_RAM_CAR_CALL            "/fs/ram3/nbt-aa-car-call"
 #define NBT_RAM_DPI_BOOT            "/fs/ram3/nbt-aa-dpi-boot"
 #define NBT_RAM_DRIVE_SIDE          "/fs/ram3/nbt-aa-drive-side"
@@ -61,6 +65,8 @@
 
 /* the installed package: settings and flags */
 #define NBT_RT_DIR                  "/var/opt/hmi/data/rw/NbtWiredAutoRT"
+#define NBT_SET_BT_OWN_ADDR         "/var/opt/hmi/data/rw/NbtWiredAutoRT/bt-own-addr"
+#define NBT_SET_BT_PAIR_OFF         "/var/opt/hmi/data/rw/NbtWiredAutoRT/bt-pair-off"
 #define NBT_SET_DECODER_SHOWDELAY   "/var/opt/hmi/data/rw/NbtWiredAutoRT/decoder.showdelay"
 #define NBT_SET_DRIVE_SIDE          "/var/opt/hmi/data/rw/NbtWiredAutoRT/drive-side"
 #define NBT_SET_GATE_ON             "/var/opt/hmi/data/rw/NbtWiredAutoRT/gate-on"

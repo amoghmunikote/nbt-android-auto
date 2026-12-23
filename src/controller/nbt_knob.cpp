@@ -91,6 +91,9 @@ int main(int argc, char** argv) {
     unlink(kOutWant);
     if (!trace) if (FILE* f = fopen(kAuxSourceFile, "w")) { fprintf(f, "%04x\n", g_auxSource); fclose(f); }
     if (!trace) unlink(NBT_RAM_CAR_CALL);
+    if (!trace && (!most.addRoute(0x54, 0x00, nbt::most::kAny, nbt::most::kAny, &onBtUnit, NULL) ||
+                   !most.addRoute(0x50, nbt::most::kAny, 0x700, nbt::most::kAny, &onTelephone, NULL)))
+        printf("[Knob] no room for the Bluetooth routes\n");
     if (trace && !most.setTap(&onTap, NULL)) return 3;
     // iDrive's current screen, for the redirected keys (see g_scr)
     if (!trace && (!most.addRoute(0xCF, nbt::most::kAny, nbt::most::kAny, nbt::most::kAny, &onScrStatus, NULL) ||
@@ -162,6 +165,7 @@ int main(int argc, char** argv) {
         if (!trace) tuiKeysIfNeeded(most);
         if (!trace) kl::step(most);
         if (!trace) promptRouteIfNeeded(most);
+        if (!trace) bluetoothIfNeeded(most);
         voiceIfNeeded();
         callIfNeeded();
         clock_gettime(CLOCK_MONOTONIC, &t);
@@ -179,7 +183,7 @@ int main(int argc, char** argv) {
     if (g_promptBuilt) { connectionCmd(most, 0x054, g_promptConn); unlink(kPromptReady); usleep(200000); }
     if (subscribed) { sourceNotification(most, false); usleep(200000); }
     if (trace && g_notify_n) { notifyAll(most, false); usleep(200000); }
-    if (!trace) { kl::finish(most); usleep(200000); }
+    if (!trace) { bluetoothFinish(most); kl::finish(most); usleep(200000); }
     printf("nbt_knob: end forwarded=%u dropped=%u\n", g_sent, g_dropped);
     fflush(stdout);
     _exit(0);   // the DSI library threads are not joined; leave without running their destructors

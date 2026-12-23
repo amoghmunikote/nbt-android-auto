@@ -26,7 +26,7 @@ Unlocking SSH changes the head unit's configuration. Like everything here, you d
    - macOS: `NBT-Android-Auto-Installer.app`; the first time open it with right-click → Open (the app is not signed).
 3. Enter the IP address and the password, click **Install / Update**.
 4. Restart iDrive — click **Reboot head unit** or hold the power button for about 30 s.
-5. Plug the phone into the car's USB port: Android Auto comes up by itself with the ignition on; later open it from <kbd>MENU</kbd> → **Multimedia** → **Android Auto**. For calls, pair the phone with the car's Bluetooth.
+5. Plug the phone into the car's USB port: Android Auto comes up by itself with the ignition on; later open it from <kbd>MENU</kbd> → **Multimedia** → **Android Auto**. For calls, the phone and the car's Bluetooth pair by themselves; if they don't, pair them in iDrive.
 
 **Another phone package** on the head unit (a folder `Nbt…` among iDrive's plugins): the installer stops before it writes
 anything. Remove that package with its own installer, restart the head unit, then install.

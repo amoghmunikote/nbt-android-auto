@@ -229,6 +229,12 @@ void callOver();
 void callState(int call, bool other);
 void callIfNeeded();
 
+// ===== bluetooth.cpp =====
+void onBtUnit(const nbt::most::View& m, void*);
+void onTelephone(const nbt::most::View& m, void*);
+void bluetoothIfNeeded(nbt::most::Client& most);
+void bluetoothFinish(nbt::most::Client& most);
+
 void onSource(const nbt::most::View& m, void*);
 extern uint16_t g_hmiDev, g_hmiSrc;
 void onE5Periodic(const nbt::most::View& m, void*);

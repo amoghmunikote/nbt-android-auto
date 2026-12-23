@@ -9,8 +9,9 @@
  *   3. make sure nbt_decoder runs: it decodes and shows the picture, and is kept across sessions
  *   4. run one session (nbt_androidauto --capture-video) until the phone is unplugged or the session fails
  *   5. after a failed attempt reset the phone's USB port (up to 3 times), then ask for replugging
- * nbt_knob (iDrive controller) runs for the whole service life. The car's Bluetooth is not touched: the phone's calls
- * run over the car's own hands-free telephone, as without Android Auto.
+ * nbt_knob (iDrive controller) runs for the whole service life. Calls run over the car's own
+ * Bluetooth telephone, as without Android Auto; nbt_knob pairs and connects the phone for them (bluetooth.cpp)
+ * unless the file bt-pair-off is in the package's folder.
  *
  * Behaviour switches are files in the runtime directory (written by boot.sh / the HMI plugin):
  *   decoder.mode  nbt_decoder is installed (boot.sh); Android Auto needs it
@@ -754,6 +755,40 @@ static void interface_dpi(void)
     }
 }
 
+/* ---- Bluetooth for the calls ------------------------------------------------------------------------------------- */
+
+/* The car's own Bluetooth address for the session (NBT_BT_ADDR: the core offers the phone the Bluetooth channel with it,
+ * and the phone switches its Bluetooth on, pairs and connects). nbt_knob learns it from the car (RAM) and keeps it in the
+ * package, so only the first start after an install may have to go without. */
+static void bluetooth_address(void)
+{
+    static const char* const from[] = {NBT_RAM_BT_OWN_ADDR, NBT_SET_BT_OWN_ADDR};
+    unsigned i;
+    unlink(NBT_RAM_BT_REQUEST);   /* the last session's */
+    unlink(NBT_RAM_BT_REPLY);
+    unlink(NBT_RAM_BT_CODE);
+    unsetenv("NBT_BT_ADDR");
+    if (access(NBT_SET_BT_PAIR_OFF, F_OK) == 0) {
+        printf("[native] Bluetooth pairing: off (bt-pair-off)\n");
+        return;
+    }
+    for (i = 0; i < 2; ++i) {
+        char b[32] = "";
+        FILE* f = fopen(from[i], "r");
+        if (!f)
+            continue;
+        if (!fgets(b, sizeof(b), f))
+            b[0] = 0;
+        fclose(f);
+        b[strcspn(b, "\r\n")] = 0;
+        if (strlen(b) == 17 && strspn(b, "0123456789ABCDEF:") == 17) {
+            setenv("NBT_BT_ADDR", b, 1);
+            return;
+        }
+    }
+    printf("[native] the car's Bluetooth address is not known yet: no pairing in this session\n");
+}
+
 /* ---- main ------------------------------------------------------------------------------------------------------------ */
 
 int main(int argc, char** argv)
@@ -1101,6 +1136,7 @@ int main(int argc, char** argv)
                 unlink(RECONNECT_FILE);   /* first: a change after this goes with a new request */
                 interface_dpi();
                 drive_side();
+                bluetooth_address();
                 step("Android Auto: connecting");   /* nbt_androidauto goes on (aa_video_capture.cpp, the core) */
                 capture = spawn(args, 0, capname);
             }
@@ -1128,6 +1164,7 @@ int main(int argc, char** argv)
 
         report("draining", session);
         end(&capture);
+        unlink(NBT_RAM_BT_REQUEST);   /* nbt_knob: pairing mode off */
         /* A new DPI (reconnect): not a failed attempt. The phone, still in accessory mode at the same address, gets the
          * USB reset (the software version of pulling the cable): it comes back in normal mode, step 2 switches it and the
          * next session gives it the new DPI. */

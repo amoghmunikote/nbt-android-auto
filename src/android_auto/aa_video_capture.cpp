@@ -17,6 +17,7 @@
 #include "aa_session.hpp"
 #include "aa_media_out.hpp"
 #include "aa_mic.hpp"
+#include "../common/nbt_paths.h"
 #include <sys/socket.h>
 #include <sys/select.h>
 #include <sys/stat.h>
@@ -615,6 +616,68 @@ void focus_request(bool projected, uint32_t reason, void*)
     g_refocus_at = (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000 + 500;
 }
 
+// ===== Bluetooth for the calls (channel 15) ============================================================================
+//
+// The phone asks the car to get ready for pairing; nbt_knob does that (src/controller/bluetooth.cpp, which has the whole
+// exchange). Request and answers go through RAM files.
+long long g_bt_asked = 0;   // the phone waits for an answer since
+
+// session thread
+void bluetooth_message(uint16_t id, const uint8_t* b, size_t len, void*)
+{
+    unsigned long long v = 0;
+    const uint8_t* d = 0;
+    size_t n = 0;
+    if (id == 0x8001) { // BluetoothPairingRequest {phone_address = 1, pairing_method = 2}
+        if (pb_field(b, len, 1, 0, &d, &n) != 2 || n > 40)
+            n = 0;
+        const std::string address((const char*)d, n);
+        pb_field(b, len, 2, &v, 0, 0);
+        printf("AA_BLUETOOTH the phone asks to pair (method %d)\n", (int)v);
+        unlink(NBT_RAM_BT_REPLY);
+        unlink(NBT_RAM_BT_CODE);
+        static unsigned count = 0;
+        if (FILE* f = fopen(NBT_RAM_BT_REQUEST ".tmp", "w")) {
+            fprintf(f, "%s %d %u\n", n ? address.c_str() : "-", (int)v, ++count); // the count: asked again
+            fclose(f);
+            rename(NBT_RAM_BT_REQUEST ".tmp", NBT_RAM_BT_REQUEST);
+        }
+        g_bt_asked = now_ms();
+    } else if (id == 0x8004) { // BluetoothAuthenticationResult {status = 1}
+        pb_field(b, len, 1, &v, 0, 0);
+        printf("AA_BLUETOOTH the phone compared the code: status %d\n", (int)v);
+    } else
+        printf("AA_BLUETOOTH message 0x%04X, %u bytes\n", id, (unsigned)len);
+}
+
+// main loop: nbt_knob's answers -> the phone
+void bluetooth_answers(nbt::AASession& session)
+{
+    char line[32] = "";
+    int status = -11, paired = 0; // STATUS_BLUETOOTH_UNAVAILABLE
+    bool answer = false;
+    if (FILE* f = fopen(NBT_RAM_BT_REPLY, "r")) {
+        answer = fgets(line, sizeof(line), f) && sscanf(line, "%d %d", &status, &paired) == 2;
+        fclose(f);
+        unlink(NBT_RAM_BT_REPLY);
+    } else if (g_bt_asked && now_ms() - g_bt_asked > 20000)
+        answer = true; // no nbt_knob
+    if (answer && g_bt_asked) {
+        g_bt_asked = 0;
+        session.postBluetoothReply(status, paired != 0);
+    }
+    line[0] = 0;
+    if (FILE* f = fopen(NBT_RAM_BT_CODE, "r")) {
+        if (!fgets(line, sizeof(line), f))
+            line[0] = 0;
+        fclose(f);
+        unlink(NBT_RAM_BT_CODE);
+        line[strcspn(line, "\r\n")] = 0;
+        if (line[0])
+            session.postBluetoothCode(line);
+    }
+}
+
 // AASession codec config callback (SPS/PPS)
 void config(const uint8_t* p, size_t n, void* v)
 {
@@ -877,6 +940,8 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         c.vacks = !(va && !strcmp(va, "0"));
         session.setDeferredVideoAcks(c.vacks);
         session.setNavStatusCallback(nav_status, 0);
+        g_bt_asked = 0;
+        session.setBluetoothCallback(bluetooth_message, 0);
         unlink("/fs/ram3/nbt-aa-native/nav.state");
         g_refocus_at = 0;
         session.setVideoFocusCallback(focus_request, 0);
@@ -904,7 +969,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         session.postNightMode(night_posted != 0);
         printf("AA_NIGHT car is in %s mode at session start\n", night_posted ? "night" : "day");
     }
-    long long next_night_check = 0;
+    long long next_night_check = 0, next_bluetooth_check = 0;
     printf("AA_VIDEO_CAPTURE_BEGIN max_seconds=%u max_bytes=8388608 max_frames=%u no_display=1 no_audio_playback=1\n",
            seconds, c.frame_limit);
     if (!session.start(pair[0])) {
@@ -988,6 +1053,10 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
                 session.postNightMode(n != 0);
                 printf("AA_NIGHT car switched to %s mode: Android Auto %s\n", n ? "night" : "day", n ? "dark" : "light");
             }
+        }
+        if (!bye_until && c.live && now_ms() >= next_bluetooth_check) {
+            next_bluetooth_check = now_ms() + 200;
+            bluetooth_answers(session);
         }
         if (!bye_until && bg_focus && now_ms() >= next_focus_check && now_ms() - start >= 2000) {
             next_focus_check = now_ms() + 250;

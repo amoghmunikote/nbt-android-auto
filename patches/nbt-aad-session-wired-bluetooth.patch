@@ -1,0 +1,143 @@
+NBT-AAD patch: the Bluetooth channel (ch 15) for pairing over the USB session (2026-12-23). The service discovery names
+numeric comparison as the car's pairing method, the phone's messages go to a callback, and the program around the session
+answers with postBluetoothReply / postBluetoothCode (src/android_auto/aa_video_capture.cpp, src/controller/bluetooth.cpp).
+Upstream: https://github.com/Sq00ky/Supra-iDrive6-Android-Auto commit 41975f2 (PolyForm Noncommercial 1.0.0).
+Apply after all the other patches (it is made against their result); scripts/build_all.py applies them in name order.
+
+diff --git a/milestone-7/src/aa_session.cpp b/milestone-7/src/aa_session.cpp
+index 0f2fd67..c83e693 100644
+--- a/milestone-7/src/aa_session.cpp
++++ b/milestone-7/src/aa_session.cpp
+@@ -79,6 +79,8 @@ AASession::AASession()
+     mic_user_data_ = NULL;
+     nav_cb_ = NULL;
+     nav_user_data_ = NULL;
++    bt_cb_ = NULL;
++    bt_user_data_ = NULL;
+     mic_open_ = false;
+     mic_sent_ = 0;
+     audio_frames_[0] = audio_frames_[1] = audio_frames_[2] = 0;
+@@ -180,6 +182,45 @@ void AASession::setNavStatusCallback(NavStatusCallback cb, void* user_data) {
+     nav_user_data_ = user_data;
+ }
+ 
++void AASession::setBluetoothCallback(BluetoothCallback cb, void* user_data) {
++    bt_cb_ = cb;
++    bt_user_data_ = user_data;
++}
++
++void AASession::postBluetooth(const std::vector<uint8_t>& plain) {
++    if (wake_pipe_[1] < 0) { printf("[AASession] Bluetooth answer not sent (no wake pipe)\n"); return; }
++    pthread_mutex_lock(&touch_mutex_);
++    bt_queue_.push_back(plain);
++    pthread_mutex_unlock(&touch_mutex_);
++    char b = 1;
++    ssize_t w = write(wake_pipe_[1], &b, 1);
++    (void)w;
++}
++
++void AASession::postBluetoothReply(int status, bool already_paired) {
++    std::vector<uint8_t> m;
++    m.push_back(0x80); m.push_back(0x02);
++    m.push_back(0x08);
++    uint64_t v = (uint64_t)(int64_t)status;   // a negative int32: ten bytes
++    while (v >= 0x80) { m.push_back((uint8_t)(v | 0x80)); v >>= 7; }
++    m.push_back((uint8_t)v);
++    m.push_back(0x10); m.push_back(already_paired ? 1 : 0);
++    printf("[AASession] Bluetooth PairingResponse: status %d, already paired %d\n", status, already_paired ? 1 : 0);
++    postBluetooth(m);
++}
++
++void AASession::postBluetoothCode(const char* digits) {
++    const size_t n = strlen(digits);
++    if (!n || n > 16) return;
++    std::vector<uint8_t> m;
++    m.push_back(0x80); m.push_back(0x03);
++    m.push_back(0x0A); m.push_back((uint8_t)n);
++    m.insert(m.end(), digits, digits + n);
++    m.push_back(0x10); m.push_back(0x02);     // NUMERIC_COMPARISON
++    printf("[AASession] Bluetooth AuthenticationData: the car's code\n");
++    postBluetooth(m);
++}
++
+ bool AASession::micOpen() {
+     pthread_mutex_lock(&touch_mutex_);
+     bool o = mic_open_;
+@@ -723,7 +764,15 @@ void AASession::drainTouch() {
+     pending_night_ = false;
+     std::vector<std::vector<uint8_t> > mic;
+     mic.swap(mic_queue_);
++    std::vector<std::vector<uint8_t> > bt;
++    bt.swap(bt_queue_);
+     pthread_mutex_unlock(&touch_mutex_);
++    for (size_t i = 0; i < bt.size(); ++i) {
++        std::vector<uint8_t> enc;
++        const bool ok = cryptor_.isHandshakeComplete() && cryptor_.encrypt(&bt[i][0], bt[i].size(), enc) &&
++                        sendFrame(15, 0x0B, &enc[0], enc.size());
++        printf("[AASession] Bluetooth message 0x%02X%02X -> phone: %s\n", bt[i][0], bt[i][1], ok ? "sent" : "SEND FAILED");
++    }
+     for (size_t i = 0; i < mic.size(); ++i) {
+         if (!sendMicFrame(mic[i])) { printf("[AASession] mic -> phone: SEND FAILED\n"); break; }
+         if ((mic_sent_++ % 250) == 0) printf("[AASession] mic -> phone: %u chunks sent (%u bytes each)\n", mic_sent_, (unsigned)mic[i].size());
+@@ -1226,6 +1275,10 @@ void AASession::sessionLoop() {
+                 if (cryptor_.encrypt(open_resp, sizeof(open_resp), enc_resp)) {
+                     sendFrame(channel, 0x0F, &enc_resp[0], enc_resp.size()); // Specific channel flag 0x0F
+                 }
++            } else if (channel == 15 && msg_id >= 0x8000) {   // Bluetooth channel: before the AV handlers below
++                if (bt_cb_)
++                    bt_cb_(msg_id, frame_data.size() > 2 ? &frame_data[2] : NULL,
++                           frame_data.size() > 2 ? frame_data.size() - 2 : 0, bt_user_data_);
+             } else if (channel == 10 && msg_id >= 0x8000) {
+                 // Navigation status channel: guidance state (0x8003), next turn (0x8006), turn distance (0x8007), ...
+                 // Nothing is answered; the messages go to the nav-status callback (kombi_nav). Before v1.6.3 the
+diff --git a/milestone-7/src/aa_session.hpp b/milestone-7/src/aa_session.hpp
+index d6e4550..c1853f2 100644
+--- a/milestone-7/src/aa_session.hpp
++++ b/milestone-7/src/aa_session.hpp
+@@ -32,6 +32,9 @@ typedef void (*MicRequestCallback)(bool open, void* user_data);
+ // message id). Session thread: copy what you need and return, never block.
+ typedef void (*NavStatusCallback)(uint16_t msg_id, const uint8_t* body, size_t len, void* user_data);
+ 
++// Bluetooth channel (ch 15, messages 0x8000 and up): the message id and its protobuf body. Session thread, as above.
++typedef void (*BluetoothCallback)(uint16_t msg_id, const uint8_t* body, size_t len, void* user_data);
++
+ class AASession {
+ public:
+     AASession();
+@@ -47,6 +50,12 @@ public:
+     void setVideoFocusCallback(VideoFocusCallback cb, void* user_data = NULL);
+     void setMicRequestCallback(MicRequestCallback cb, void* user_data = NULL);
+     void setNavStatusCallback(NavStatusCallback cb, void* user_data = NULL);
++    void setBluetoothCallback(BluetoothCallback cb, void* user_data = NULL);
++    // Answers on the Bluetooth channel, sent by the session thread. Thread-safe, need the wake pipe.
++    // PairingResponse {status = 1 (0 = ready), already_paired = 2} and AuthenticationData {auth_data = 1: the digits the
++    // car shows, pairing_method = 2}.
++    void postBluetoothReply(int status, bool already_paired);
++    void postBluetoothCode(const char* digits);
+     bool isActive() const { return isRunning(); }   // true from start() until the session ended or stop()
+     // Touch forwarding (default on, NBT_TOUCH_FWD=0 disables): thread-safe, called from the touch thread.
+     // Events are queued and sent by the session thread.
+@@ -194,6 +203,10 @@ private:
+     void wakeSessionThread();        // a byte down the wake pipe (consumer thread)
+     static bool sendAckThunk(uint8_t channel, uint64_t rx_wall_ns, void* self);
+     static bool sendUnderflowThunk(uint8_t channel, void* self);
++    BluetoothCallback bt_cb_;
++    void* bt_user_data_;
++    std::vector<std::vector<uint8_t> > bt_queue_;   // plain messages for ch 15 (guarded by touch_mutex_)
++    void postBluetooth(const std::vector<uint8_t>& plain);
+     uint32_t av_session_[32];    // AV session id per channel from START_INDICATION; echoed in media acks (session thread)
+     // AudioConfigs our ServiceDiscoveryResponse offered per audio sink channel, in order (session thread).
+     std::vector<AaAudioConfig> offered_audio_[32];
+diff --git a/milestone-7/src/sdr_builder.cpp b/milestone-7/src/sdr_builder.cpp
+index 54b311a..100820f 100644
+--- a/milestone-7/src/sdr_builder.cpp
++++ b/milestone-7/src/sdr_builder.cpp
+@@ -463,6 +463,8 @@ std::vector<uint8_t> buildServiceDiscovery(const uint8_t* base, size_t baseLen,
+         // ChannelDescriptor{ channel_id=15, bluetooth_channel(6){ adapter_address(1) } }
+         std::vector<uint8_t> bt, cd;
+         putStr(bt, 1, id.btAdapterAddress);
++        const uint8_t methods[1] = { 2 };   // supported_pairing_methods(2), packed: NUMERIC_COMPARISON
++        putLen(bt, 2, methods, sizeof(methods));
+         putVarint(cd, (1u << 3) | 0); putVarint(cd, 15);
+         putLen(cd, 6, &bt[0], bt.size());
+         putLen(out, 1, &cd[0], cd.size());

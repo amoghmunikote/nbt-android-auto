@@ -70,6 +70,7 @@ manifest and texts come from `hmi/NbtWiredAuto.xml`, `.manifest` and `make_aa_en
 | `link.cpp`, `keys.cpp`, `wheel.cpp`, `volume.cpp` | Controller keys, steering wheel, volume and radio panel. |
 | `app_keys.cpp` | MEDIA / RADIO / TEL / NAV open Android Auto's apps. |
 | `audio_source.cpp`, `resume.cpp`, `session_start.cpp` | The car's audio source, pause and resume, session start and end. |
+| `bluetooth.cpp` | Pairs the phone on the USB cable with the car's Bluetooth telephone and connects it, together with the session's Bluetooth channel. |
 | `voice_button.cpp` | Google Assistant or BMW's voice control; the music paused during a Bluetooth call. |
 | `cluster_menu.cpp`, `probe.cpp` | Cluster lists, `--probe` / `--trace`. |
 
