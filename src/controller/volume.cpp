@@ -37,9 +37,15 @@ static bool g_volWheelHeld = false;
 static bool g_muted = false;
 
 // The radio's mute is on the music (entertainment volume 0 after the key). Music that starts playing under it takes it
-// off again (unmuteIfNeeded): the panel's own mute key once more, as it last came, so iDrive restores the volume it had.
+// off again (unmuteIfNeeded): the panel's own mute key once more, so iDrive restores the volume it had. The panel sends
+// each receiver its own copy of a key, and iDrive's program (HmiMain3D, its handler read on 2026-12-23) only shows the
+// volume popup on it: the muting is the audio master's, whose program is not in the OS image we have. So every copy of
+// the last press is repeated, to each address it went to.
 static bool g_mediaMuted = false, g_sawSilent = false;   // silent: the phone's music not playing since the mute
-static nbt::most::Msg g_muteKeyMsg;                      // the panel's last mute press (dst 0: none seen)
+enum { kMuteCopies = 6 };
+static nbt::most::Msg g_muteKeyMsg[kMuteCopies];         // the panel's last mute press, one per address it went to
+static int g_muteKeyCount = 0;
+static long long g_muteCopyAt = -100000;
 static pthread_mutex_t g_muteMx = PTHREAD_MUTEX_INITIALIZER;
 
 // The mute key (the radio's on / off button) also pauses the phone, and unmuting plays again: muting alone left the
@@ -142,9 +148,16 @@ void onVolKnob(const nbt::most::View& m, void*) {
         if (m.data[0] == 0x01) {
             g_muteKeyAt = g_volKeyAt = now;
             pthread_mutex_lock(&g_muteMx);
-            g_muteKeyMsg.txType = 0; g_muteKeyMsg.varTag = 1; g_muteKeyMsg.varVal = 0; g_muteKeyMsg.hdrTag = 0xFFFFu;
-            g_muteKeyMsg.dst = m.dst; g_muteKeyMsg.src = m.src; g_muteKeyMsg.fblock = m.fblock; g_muteKeyMsg.inst = m.inst;
-            g_muteKeyMsg.fkt = m.fkt; g_muteKeyMsg.opType = m.op;
+            if (now - g_muteCopyAt > 300) g_muteKeyCount = 0;   // a new press
+            g_muteCopyAt = now;
+            int i = 0;
+            while (i < g_muteKeyCount && g_muteKeyMsg[i].dst != m.dst) ++i;
+            if (i == g_muteKeyCount && i < kMuteCopies) {
+                nbt::most::Msg& c = g_muteKeyMsg[g_muteKeyCount++];
+                c.txType = 0; c.varTag = 1; c.varVal = 0; c.hdrTag = 0xFFFFu;
+                c.dst = m.dst; c.src = m.src; c.fblock = m.fblock; c.inst = m.inst; c.fkt = m.fkt; c.opType = m.op;
+                printf("[Volume] mute key %04X->%04X\n", m.src, m.dst);
+            }
             pthread_mutex_unlock(&g_muteMx);
         }
     } else if (m.fkt == 0xC01) {
@@ -221,26 +234,30 @@ void onVolume(const nbt::most::View& m, void*) {
 // Once per mute, and only after the music was seen not playing under it (a phone that ignored our pause stays muted).
 void unmuteIfNeeded(nbt::most::Client& most) {
     pthread_mutex_lock(&g_muteMx);
-    bool send = false;
-    nbt::most::Msg m = g_muteKeyMsg;
-    if (g_mediaMuted && m.dst && sessionRunning() && g_lastSource == (int)g_auxSource && !g_bmwMicBusy &&
+    int copies = 0;
+    nbt::most::Msg m[kMuteCopies];
+    if (g_mediaMuted && g_muteKeyCount && sessionRunning() && g_lastSource == (int)g_auxSource && !g_bmwMicBusy &&
         access(NBT_RAM_CAR_CALL, F_OK) != 0 && access(NBT_RAM_VOICE, F_OK) != 0 && access(NBT_RAM_MIC_OPEN, F_OK) != 0) {
         if (mediaState() != 2) g_sawSilent = true;
         else if (g_sawSilent) {
-            send = true;
+            copies = g_muteKeyCount;
+            for (int i = 0; i < copies; ++i) m[i] = g_muteKeyMsg[i];
             g_mediaMuted = false;
             g_mutePaused = false;                     // it plays already: no play key from the unmute
             g_muteKeyAt = g_volKeyAt = nowMs();       // the volume coming back is the popup's, as after the key
         }
     }
     pthread_mutex_unlock(&g_muteMx);
-    if (!send) return;
-    printf("[Volume] the music plays under the mute: mute key to take it off (%04X->%04X)\n", m.src, m.dst);
-    m.data.assign(1, 0x01);
-    most.send(m);
-    usleep(100000);
-    m.data.assign(1, 0x00);
-    most.send(m);
+    if (!copies) return;
+    printf("[Volume] the music plays under the mute: mute key to take it off, to %d address(es)\n", copies);
+    for (uint8_t down = 1;; down = 0) {
+        for (int i = 0; i < copies; ++i) {
+            m[i].data.assign(1, down);
+            most.send(m[i]);
+        }
+        if (!down) break;
+        usleep(100000);
+    }
 }
 
 }  // namespace knob
