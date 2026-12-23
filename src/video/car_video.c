@@ -5,6 +5,49 @@ static void car_release(int streamed);
 
 /* ---- car: video and window ---- */
 
+/* BMW's own video (window 1052: the reversing camera, TV): the window server tells every client when a window's stream
+ * comes and goes (wal::WalListener). A picture of ours between the camera's stream coming and going stops the window
+ * server (WalServer "buffer[curr].m_bufLock", window 1024) and the head unit resets, so window_policy waits for the
+ * close. After valinet/nbt-aacp 37ef094; the messages were followed through this NBT's WalServer (0x40000010 opened,
+ * 0x40000012 closed) and libwal_nvidia (listener methods 1 and 2) on 2026-12-23. Not car-tested. */
+volatile int g_bmw_video;
+
+static void* g_wal_methods[16];
+
+static struct { void** methods; } g_wal_listener = {g_wal_methods};
+
+static void bmw_video(unsigned long id, int open)
+{
+    if (id != LAYER_VIDEO)
+        return;
+    g_bmw_video = open;
+    say("BMW's video: stream %s", open ? "open" : "closed");
+}
+
+/* on the library's receive thread */
+static void wal_created(void* self, unsigned long id) { (void)self; bmw_video(id, 1); }
+
+static void wal_destroyed(void* self, unsigned long id) { (void)self; bmw_video(id, 0); }
+
+/* the two methods at their places in the library's own table, found by name; the rest do nothing. 0: not found */
+static int wal_methods(void* const* table, const void* created, const void* destroyed)
+{
+    int found = 0;
+    for (int i = 0; i < 16; ++i)
+        g_wal_methods[i] = (void*)callback_nothing;
+    for (int i = 0; table && created && destroyed && i < 8; ++i) {   /* table[0], [1]: offset and type */
+        if (table[2 + i] == created) {
+            g_wal_methods[i] = (void*)wal_created;
+            ++found;
+        }
+        if (table[2 + i] == destroyed) {
+            g_wal_methods[i] = (void*)wal_destroyed;
+            ++found;
+        }
+    }
+    return found == 2;
+}
+
 int car_open(void)
 {
     void* lib = dlopen("libnmsdk.so", RTLD_NOW | RTLD_GLOBAL);
@@ -25,12 +68,18 @@ int car_open(void)
     if (!wal)
         wal = dlopen("libwal_nvidia.so", RTLD_NOW | RTLD_GLOBAL);
     wal_create_fn create = wal ? (wal_create_fn)dlsym(wal, "_ZN3wal15WalHmiInterface9createPtrEv") : 0;
+    wal_listen_fn listen = wal ? (wal_listen_fn)dlsym(wal, "_ZN3wal15WalHmiInterface9createPtrERNS_11WalListenerE") : 0;
     if (create) {
         g_car.place = (wal_place_fn)dlsym(wal, "_ZN3wal15WalHmiInterface24setWindowPositionAndSizeEmmmmm");
         g_car.order = (wal_order_fn)dlsym(wal, "_ZN3wal15WalHmiInterface9setZOrderEPKNS0_12OrderTypeDefEm");
         g_car.visible = (wal_visible_fn)dlsym(wal, "_ZN3wal15WalHmiInterface10setVisibleEmb");
-        if (g_car.place && g_car.order && g_car.visible)
-            g_car.wal = create();
+        if (g_car.place && g_car.order && g_car.visible) {
+            const int events = listen && wal_methods((void* const*)dlsym(wal, "_ZTVN3wal11WalListenerE"),
+                                                     dlsym(wal, "_ZN3wal11WalListener16evtWindowCreatedEm"),
+                                                     dlsym(wal, "_ZN3wal11WalListener18evtWindowDestroyedEm"));
+            g_car.wal = events ? listen(&g_wal_listener) : create();
+            say("window: %s", events ? "the camera's stream is followed" : "no events, the camera's stream is not followed");
+        }
     }
     if (!g_car.wal)
         say("window: libwal_nvidia.so not usable, the picture cannot be shown");

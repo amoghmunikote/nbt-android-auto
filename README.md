@@ -29,7 +29,7 @@ Android Auto starts by itself, with sound through the car's speakers and the iDr
 | **Calls** | Over the car's own Bluetooth telephone, as without Android Auto. The phone pairs and connects by itself once it is plugged in ([below](#usb-and-bluetooth)). A call pauses the music, which plays on afterwards |
 | **Night mode** | Dark maps with the headlights on |
 | **Size of the interface** | **Settings** → **Advanced** → **Android Auto DPI**, 100 to 200. A change reconnects the phone |
-| **Parking sensors** | Steps aside for the parking view and comes back after |
+| **Parking sensors** | Steps aside for the parking view and the reversing camera, and comes back once the camera is closed. The return is not tried in a car |
 | **Reconnecting** | Comes back by itself when the phone is plugged in again or the car restarts |
 
 ## USB and Bluetooth

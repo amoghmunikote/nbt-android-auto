@@ -35,10 +35,12 @@ inline int carNumber(const char* text)
     return n;
 }
 
-// iDrive opening the parking assistant's display: the picture has to go now, before the camera's picture starts
-inline bool parkDisplayOpening(int macroApp, bool open)
+// iDrive opening one of its camera displays: the picture has to go now, before the camera's picture starts. The parking
+// assistant's always counts; the side / front view (11) and night vision (12) when they open over our page: no PDCStatus
+// comes for those, their close or our page's focus ends them (valinet/nbt-aacp de34cca, there car-tested)
+inline bool cameraDisplayOpening(int macroApp, bool open, bool overOurPage)
 {
-    return open && macroApp == kParkDisplayApp;
+    return open && (macroApp == kParkDisplayApp || (overOurPage && (macroApp == 11 || macroApp == 12)));
 }
 
 // our page got the focus while the parking assistant counts as on: over when the gear is not R (gear -1 = not known

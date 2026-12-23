@@ -115,7 +115,7 @@ static void oeHookActivateMacroApplication(void* self,int macroApp,bool open){
         // the park display can open before CDS says R (car: 0.37 s): the picture goes now, not with the gear,
         // so the camera's picture never starts under ours (pdc_state.hpp, see "Reverse and the head unit
         // reset"); PDCStatus 1 from the car follows and changes nothing more
-        if(parkDisplayOpening(macroApp,open)){
+        if(cameraDisplayOpening(macroApp,open,g_oeMacroSavedHold!=0)){
             if(!g_pdcActive)pdcFile(1);
             pdcOn("parking assistant: iDrive opens its display, picture hidden at once, Android Auto was on screen");
         }
@@ -140,6 +140,7 @@ static void oeHookActivateMacroApplication(void* self,int macroApp,bool open){
         pthread_mutex_unlock(&g_oeMu);
         if(holdId&&svcObj&&ctxOff>=0){
             g_pdcActive=false;
+            pdcFile(2);      // nbt_decoder: over; it still waits for the camera's stream to close (window.c)
             g_pdcFromUs=false;
             g_pdcBack=false;
             g_pdcReturnUntil=0;

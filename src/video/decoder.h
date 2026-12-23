@@ -117,6 +117,7 @@ typedef int (*nv_handle_fn)(void*, void*);   /* VideoClose(h), VideoBufferDestro
  * (8 bytes per row, the surface first), rows, surface in/out: -1 = take a free one and keep it, else decode into it) */
 typedef int (*nv_decode_fn)(void*, void*, const void*, uint32_t, int64_t, int, void*, void**, uint32_t, void**);
 typedef void* (*wal_create_fn)(void);
+typedef void* (*wal_listen_fn)(void* listener);
 typedef void (*wal_place_fn)(void*, unsigned long, unsigned long, unsigned long, unsigned long, unsigned long);
 typedef void (*wal_order_fn)(void*, const void*, unsigned long);
 typedef void (*wal_visible_fn)(void*, unsigned long, int);
@@ -128,6 +129,7 @@ enum { FORMAT_NV12 = 1, PICTURE_FRAME = 3, BUFFERS = 3, SURFACES = 4 };
 enum { DECODER_H264 = 3, HW_HANDLES = 20, HW_GIVE_UP = 10 };
 void* nv_method(void* obj, int index);
 int callback_nothing(void);
+extern volatile int g_bmw_video;   /* BMW's own video (the camera) has a stream open (car_video.c) */
 extern void* g_callback_methods[32];
 struct g_callback_t { void** methods; };
 extern struct g_callback_t g_callback;

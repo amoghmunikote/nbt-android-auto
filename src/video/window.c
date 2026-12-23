@@ -103,12 +103,21 @@ void window_policy(void)
 static void window_policy_locked(void)
 {
     const long long now = now_ms();
+    static long long camera_at = -100000;    /* the last moment the camera had, or could have, the screen */
     const int camera = camera_coming(now);   /* 2: reverse just engaged, 1: parking assistant on */
+    const int bmw = g_bmw_video;             /* the camera's stream is open */
     /* a picture of this session first: the stream still holds the previous session's last one */
     const int page = access(HIDDEN_FILE, F_OK) != 0;
     int show = g_win.last_picture && page && session_running(now) && !debug_interaction(now) && camera != 2;
     if (!page)
         g_win.away_at = now;
+    if (!page || camera)
+        camera_at = now;
+    /* back from the camera: iDrive closes its stream a moment after our page is back, and a picture of ours before that
+     * close resets the head unit (car_video.c, g_bmw_video). The phone on USB sends its first picture within some 0.1 s
+     * of the return, so without this it came too early. 3 s at most, for a video BMW leaves open */
+    if (show && g_win.shown != 1 && bmw && now - camera_at < 3000)
+        show = 0;
     if (show && picture_stale(now, g_win.last_picture, g_win.away_at, g_opt.stale_ms)) {
         if (!g_win.stale_said)
             say("window: no picture for %ld ms, hidden", g_opt.stale_ms);
@@ -120,7 +129,7 @@ static void window_policy_locked(void)
     else {
         if (!g_win.hide_from)
             g_win.hide_from = now + 400;
-        if (g_win.shown == 1 && now < g_win.hide_from && !camera)
+        if (g_win.shown == 1 && now < g_win.hide_from && !camera && !(bmw && !page))
             show = 1;   /* not yet */
     }
     if (!g_car.ready || (show == g_win.shown && now < g_win.refresh_at)) {

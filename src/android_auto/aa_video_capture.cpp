@@ -600,6 +600,13 @@ void focus_request(bool projected, uint32_t reason, void*)
 {
     if (projected)
         return;
+    // not the phone's exit icon: the page is not on screen (the reversing camera, iDrive), and we have just told the phone
+    // so. BACK to iDrive would close the camera, and the projection given back would start the video again under it
+    if (access("/fs/ram3/nbt-aa-hidden", F_OK) == 0) {
+        printf("AA_FOCUS phone asked for the native screen (reason %u) while the page is away: nothing to do\n",
+               (unsigned)reason);
+        return;
+    }
     printf("AA_FOCUS phone asked for the native screen (reason %u): giving the projection back in 0.5 s\n",
            (unsigned)reason);
     // the car's action for it (user 2026-12-03): nbt_knob, MENU or favourite 8
@@ -1042,6 +1049,8 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         }
         if (!bye_until && g_refocus_at && now_ms() >= g_refocus_at) {
             g_refocus_at = 0;
+            if (bg_focus && access("/fs/ram3/nbt-aa-hidden", F_OK) == 0)
+                continue;   // given back when the page is on screen again (below)
             session.postVideoFocus(true);
             printf("AA_FOCUS projection given back to the phone\n");
         }
