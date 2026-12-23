@@ -33,16 +33,21 @@ void TargetPoll::run() {
         const bool up=access(kCall,F_OK)==0;
         if(up!=g_callUp){
             g_callUp=up;
-            plog(up?"call: connection 090 up":"call: connection 090 gone",0);
+            plog(up?"call: connection up":"call: connection gone",0);
             if(up){
                 g_callStartMs=now;
                 g_callOverUs=running&&(access(kHidden,F_OK)!=0||now-g_pageLeftMs<3000);
                 if(g_callOverUs)plog("call over Android Auto: iDrive's call screens are sent back until 6 s after it",0);
+                if(access(kHidden,F_OK)==0&&callCover(running)){   // its screen came long before the connection
+                    unlink(kHidden);
+                    plog("call: iDrive's call screen came first, Android Auto's picture over it again",0);
+                }
             }
             else g_callEndMs=now;
         }
         if(running&&!e->holdFocused()){if(!g_lostSinceMs)g_lostSinceMs=now;}
         else g_lostSinceMs=0;
+        callCoverStep(e,now,running);
         if(g_backKeyAtMs&&now>=g_backKeyAtMs){
             g_backKeyAtMs=0;
             int fd=open(NBT_RAM_HMI_KEY,O_WRONLY|O_CREAT|O_TRUNC,0644);
@@ -56,7 +61,7 @@ void TargetPoll::run() {
             else if(!g_callUp&&now-g_callEndMs>6000){g_callOverUs=false;plog("call screens: over",0);}
             else if(running&&!g_pdcActive&&g_lostSinceMs&&now-g_lostSinceMs>=kCallMenuAfterMs&&now-g_callShowMs>=3000){
                 g_callShowMs=now;
-                touch(kHidden);   // the call screen is on screen
+                if(!g_covering)touch(kHidden);   // the call screen is on screen
                 unlink(kLeave);
                 int fd=open(NBT_RAM_HMI_KEY,O_WRONLY|O_CREAT|O_TRUNC,0644);
                 if(fd>=0){write(fd,"01\n",3);close(fd);}
@@ -140,6 +145,12 @@ void Checker::run() {
         e->showHold("check: focus taken after a show request (NAV: iDrive navigation) -> hold");
         return;
     }
+    bool known=false;
+    if(callCover(e->running,&known)){
+        if(known){g_covering=true;plog("check: iDrive's call screen, Android Auto's picture stays");}   // callCoverStep from here
+        else e->check(100);   // focus lost without a key: it may be a call, its connection is waited for shortly
+        return;
+    }
     plog("check: page left");
     touch(kHidden);                                        // the page was left: hide the picture
 }
@@ -157,6 +168,9 @@ void RedirectCheck::run() {
 void Verifier::run() {
     pending=false;
     if(!e||e->stopping||!e->app||e->holdFocused())return;
+    bool running=false;
+    readStatus(&running);
+    if(callCover(running)){plog("verify: our page not back yet, the picture stays over iDrive's call screen");return;}
     plog("verify: no hold state focused -> hide");
     touch(kHidden);
 }

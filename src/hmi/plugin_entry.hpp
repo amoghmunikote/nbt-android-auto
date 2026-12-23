@@ -304,6 +304,9 @@ const long long kCallMenuAfterMs=2500;
 extern long long g_backKeyAtMs, g_ownBackMs;
 extern long long g_callStartMs, g_callEndMs, g_callShowMs, g_driverLeftMs, g_callShowAtMs, g_lostSinceMs;
 extern bool g_callUp, g_callOverUs;
+extern bool g_covering;   // the picture is kept over iDrive's call screen (call_cover.hpp)
+bool callCover(bool running,bool* known=0);   // known: a call over Android Auto, not only awaited
+void callCoverStep(Entry* e,long long now,bool running);
 bool onCallInfo(void*,const bmw::BasicString<unsigned short>&);
 class CdsSubscribe : public bmw::Runnable {
 public:
@@ -787,6 +790,8 @@ public:
                 pdcFile(2);
                 plog("parking assistant: our page has the focus and the gear is not R, taken as off (the car sent no off), gear",g_gear);
             }
+            if(g_covering){g_covering=false;plog("call: our page back under the picture, ms after it lost the focus",(int)(now_ms()-g_lostSinceMs));}
+            g_lostSinceMs=0;
             unlink(kLeave);touch(kRequest);   // the phone for us now (gate-on: it waits for this)
             if(readStatus(&e->running)==kTxtServiceDown)launchService();   // service not running: start it now
             e->holdView(e->running?"hold state: focus, full screen, picture shown":"hold state: focus, full screen, no session (status)");
@@ -795,6 +800,7 @@ public:
             e->keyWatch.start();
         }
         else {
+            if(!e->holdFocused()&&!g_lostSinceMs)g_lostSinceMs=now_ms();
             if(access(kHidden,F_OK)!=0)g_pageLeftMs=now_ms();   // lost the focus with the picture on screen
             if(redirectJump(e))return true;   // iDrive's jump after a redirected key: BACK at once (see kRedirect)
             e->check(150);             // decide after the HMI has finished its transition (see Checker)

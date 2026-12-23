@@ -13,15 +13,15 @@ namespace knob {
 // with iDrive: nothing here.
 // Calls run over the car's own Bluetooth telephone: the phone stays paired with the car for them, only its music, guidance
 // and Assistant come over USB. A call does not mute our source with state 04; it adds connection 090 to the 100E table
-// (00 f3 01 00 90 01, then 00 f3 00 00 90 00; car 2026-11-20). While 090 (or 093, the ring / the second phone's) is in the
-// table, the phone's music is paused if it played on our source; it plays again when the call connection is gone. iDrive
-// shows its own call screen and the steering wheel's phone button stays iDrive's.
+// (00 f3 01 00 90 01, then 00 f3 00 00 90 00; car 2026-11-20). 093 is its ring; iDrive's
+// telephone 2 has 160 and 163 (car 2026-12-22, valinet/nbt-aacp a101ec8). While one of them is in the table, the phone's music is paused if it played on our source; it plays again when the call connection is gone. iDrive
+// brings its own call screen, over which the picture stays (src/hmi/call_cover.hpp), and the steering wheel's phone button stays iDrive's.
 // NBT_CALL_PAUSE=0 off.
 bool g_callPause = true;
 
 bool g_callActive = false, g_callPaused = false;   // under g_voiceMx
 
-bool isCallConnection(unsigned id) { return id == 0x090 || id == 0x093; }
+bool isCallConnection(unsigned id) { return id == 0x090 || id == 0x093 || id == 0x160 || id == 0x163; }
 
 // a telephone, eCall, telematics or voice interaction connection
 bool isBmwMicConnection(unsigned id) {

@@ -26,7 +26,7 @@ Android Auto starts by itself, with sound through the car's speakers and the iDr
 | **Volume** | A compact bar at the top of the picture with the level in percent. **Show volume changes in Android Auto** in **Settings** turns it off. Not tried in a car |
 | **Mute** | The radio's on / off button also pauses the phone; pressing it again plays on. Not tried in a car |
 | **Sound** | Music and navigation through the car's speakers. Android Auto music reaches the amplifier unchanged (44.1 kHz, bit for bit at 0 dB gain); everything else goes through a high-quality resampler |
-| **Calls** | Over the car's own Bluetooth telephone, as without Android Auto. The phone pairs and connects by itself once it is plugged in ([below](#usb-and-bluetooth)). A call pauses the music, which plays on afterwards |
+| **Calls** | Over the car's own Bluetooth telephone, as without Android Auto. The phone pairs and connects by itself once it is plugged in ([below](#usb-and-bluetooth)). A call pauses the music, which plays on afterwards. Android Auto stays on screen when a call comes, is answered and ends (not tried in a car) |
 | **Night mode** | Dark maps with the headlights on |
 | **Size of the interface** | **Settings** → **Advanced** → **Android Auto DPI**, 100 to 200. A change reconnects the phone |
 | **Parking sensors** | Steps aside for the parking view and the reversing camera, and comes back once the camera is closed. The return is not tried in a car |
