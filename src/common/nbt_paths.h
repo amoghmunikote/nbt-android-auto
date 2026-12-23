@@ -33,6 +33,7 @@
 #define NBT_RAM_NATIVE_DECODER_MODE "/fs/ram3/nbt-aa-native/decoder.mode"
 #define NBT_RAM_NATIVE_INPUT_FIFO   "/fs/ram3/nbt-aa-native/input.fifo"
 #define NBT_RAM_NATIVE_NAV_STATE    "/fs/ram3/nbt-aa-native/nav.state"
+#define NBT_RAM_GPS                 "/fs/ram3/nbt-aa-gps"    /* the car's position, one line (plugin_car.cpp) */
 #define NBT_RAM_NOWPLAYING          "/fs/ram3/nbt-aa-nowplaying"
 #define NBT_RAM_OEM                 "/fs/ram3/nbt-aa-oem"
 #define NBT_RAM_OUT_OPEN            "/fs/ram3/nbt-aa-out-open"
@@ -67,6 +68,7 @@
 #define NBT_RT_DIR                  "/var/opt/hmi/data/rw/NbtWiredAutoRT"
 #define NBT_SET_BT_OWN_ADDR         "/var/opt/hmi/data/rw/NbtWiredAutoRT/bt-own-addr"
 #define NBT_SET_BT_PAIR_OFF         "/var/opt/hmi/data/rw/NbtWiredAutoRT/bt-pair-off"
+#define NBT_SET_CAR_GPS_OFF         "/var/opt/hmi/data/rw/NbtWiredAutoRT/car-gps-off"
 #define NBT_SET_DECODER_SHOWDELAY   "/var/opt/hmi/data/rw/NbtWiredAutoRT/decoder.showdelay"
 #define NBT_SET_DRIVE_SIDE          "/var/opt/hmi/data/rw/NbtWiredAutoRT/drive-side"
 #define NBT_SET_GATE_ON             "/var/opt/hmi/data/rw/NbtWiredAutoRT/gate-on"

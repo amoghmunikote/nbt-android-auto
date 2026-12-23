@@ -1,0 +1,218 @@
+NBT-AAD patch: the car's GPS for Android Auto, only with NBT_CAR_GPS=1 (boot.sh: on unless the package has
+car-gps-off). Channel 1 then declares LOCATION, NIGHT_MODE and DRIVING_STATUS and no other sensor,
+and AASession::postLocation (aa_video_capture.cpp, from the plugin's /fs/ram3/nbt-aa-gps) goes to the phone as a
+LOCATION event once it has started that sensor. Unset, the ServiceDiscoveryResponse, the sensor answers and events
+are as before. Rainer Tok's (Metsavend, discussion 56, 2026-12-14), here behind the flag.
+Upstream: https://github.com/Sq00ky/Supra-iDrive6-Android-Auto commit 41975f2 (PolyForm Noncommercial 1.0.0).
+
+diff --git a/milestone-7/src/aa_session.cpp b/milestone-7/src/aa_session.cpp
+index f6a669d..daf5969 100644
+--- a/milestone-7/src/aa_session.cpp
++++ b/milestone-7/src/aa_session.cpp
+@@ -73,6 +73,9 @@ AASession::AASession()
+     night_state_ = -1;
+     night_started_ = false;
+     pending_night_ = false;
++    memset(&gps_fix_, 0, sizeof(gps_fix_));
++    gps_started_ = false;
++    pending_gps_ = false;
+     focus_cb_ = NULL;
+     focus_user_data_ = NULL;
+     mic_cb_ = NULL;
+@@ -172,6 +175,27 @@ void AASession::postNightMode(bool night) {
+     }
+ }
+ 
++void AASession::postLocation(int32_t lat_e7, int32_t lon_e7, int32_t speed_e3, int32_t bearing_e6, bool has_bearing,
++                             int32_t alt_e2, bool has_alt) {
++    pthread_mutex_lock(&touch_mutex_);
++    gps_fix_.valid = true;
++    gps_fix_.lat_e7 = lat_e7;
++    gps_fix_.lon_e7 = lon_e7;
++    gps_fix_.speed_e3 = speed_e3;
++    gps_fix_.bearing_e6 = bearing_e6;
++    gps_fix_.has_bearing = has_bearing;
++    gps_fix_.alt_e2 = alt_e2;
++    gps_fix_.has_alt = has_alt;
++    if (gps_started_) pending_gps_ = true;
++    const bool wake = pending_gps_;
++    pthread_mutex_unlock(&touch_mutex_);
++    if (wake && wake_pipe_[1] >= 0) {
++        char b = 1;
++        ssize_t w = write(wake_pipe_[1], &b, 1);
++        (void)w;
++    }
++}
++
+ void AASession::setMicRequestCallback(MicRequestCallback cb, void* user_data) {
+     mic_cb_ = cb;
+     mic_user_data_ = user_data;
+@@ -449,6 +473,8 @@ bool AASession::start(int client_fd) {
+     pending_bye_ = false;
+     night_started_ = false;
+     pending_night_ = false;
++    gps_started_ = false;
++    pending_gps_ = false;
+     mic_open_ = false;
+     mic_queue_.clear();
+     pthread_mutex_unlock(&touch_mutex_);
+@@ -762,6 +788,8 @@ void AASession::drainTouch() {
+     pending_bye_ = false;
+     bool night = pending_night_ && night_started_;
+     pending_night_ = false;
++    bool gps = pending_gps_ && gps_started_;
++    pending_gps_ = false;
+     std::vector<std::vector<uint8_t> > mic;
+     mic.swap(mic_queue_);
+     std::vector<std::vector<uint8_t> > bt;
+@@ -787,6 +815,7 @@ void AASession::drainTouch() {
+         printf("[AASession] ByeByeRequest -> phone: %s\n", ok ? "sent" : "not sent (no encrypted session)");
+     }
+     if (night && !sendSensorEvent(10)) printf("[AASession] NIGHT_MODE event: SEND FAILED\n");
++    if (gps && !sendSensorEvent(1)) printf("[AASession] LOCATION event: SEND FAILED\n");
+     if (focus) {
+         bool ok = sendVideoFocusIndication(6, focus == 1, true);
+         printf("[AASession] video focus -> phone: %s (unrequested) %s\n", focus == 1 ? "FOCUSED/projected" : "UNFOCUSED/native", ok ? "sent" : "SEND FAILED");
+@@ -892,6 +921,7 @@ bool AASession::sendServiceDiscoveryResponse() {
+                ident.btAdapterAddress.empty() ? "none" : ident.btAdapterAddress.c_str());
+         patchMainVideo(sdr);
+         patchTouchConfig(sdr);
++        patchSensorChannel(sdr);
+         dropSdrChannels(sdr);
+         retypeGuidanceSink(sdr);
+         addSystemAudioSink(sdr);
+@@ -901,6 +931,7 @@ bool AASession::sendServiceDiscoveryResponse() {
+         std::vector<uint8_t> sdr(kDhuSdpProtobuf, kDhuSdpProtobuf + kDhuSdpProtobufLen);
+         patchMainVideo(sdr);
+         patchTouchConfig(sdr);
++        patchSensorChannel(sdr);
+         dropSdrChannels(sdr);
+         retypeGuidanceSink(sdr);
+         addSystemAudioSink(sdr);
+@@ -1027,7 +1058,22 @@ bool AASession::sendSensorStartResponse(uint8_t channel, bool ok) {
+ bool AASession::sendSensorEvent(uint32_t sensor_type) {
+     std::vector<uint8_t> plain;
+     plain.push_back(0x80); plain.push_back(0x03);
+-    if (sensor_type == 10) { // NIGHT_MODE
++    if (sensor_type == 1) { // LOCATION
++        pthread_mutex_lock(&touch_mutex_);
++        GpsFix fix = gps_fix_;
++        pthread_mutex_unlock(&touch_mutex_);
++        if (!fix.valid) return true;
++        std::vector<uint8_t> loc;
++        loc.push_back(0x08); putVar(loc, (uint64_t)time(NULL) * 1000000ULL);
++        loc.push_back(0x10); putVar(loc, (uint64_t)(int64_t)fix.lat_e7);
++        loc.push_back(0x18); putVar(loc, (uint64_t)(int64_t)fix.lon_e7);
++        loc.push_back(0x20); putVar(loc, 5000ULL);
++        if (fix.has_alt) { loc.push_back(0x28); putVar(loc, (uint64_t)(int64_t)fix.alt_e2); }
++        if (fix.speed_e3 >= 0) { loc.push_back(0x30); putVar(loc, (uint64_t)(int64_t)fix.speed_e3); }
++        if (fix.has_bearing) { loc.push_back(0x38); putVar(loc, (uint64_t)(int64_t)fix.bearing_e6); }
++        plain.push_back(0x0A); putVar(plain, loc.size());
++        plain.insert(plain.end(), loc.begin(), loc.end());
++    } else if (sensor_type == 10) { // NIGHT_MODE
+         const char* e = getenv("NBT_NIGHT_MODE");
+         uint8_t night;
+         const char* src;
+@@ -1252,6 +1298,11 @@ void AASession::sessionLoop() {
+                     night_started_ = true;
+                     pending_night_ = false;
+                     pthread_mutex_unlock(&touch_mutex_);
++                } else if (st == 1) {
++                    pthread_mutex_lock(&touch_mutex_);
++                    gps_started_ = true;
++                    pending_gps_ = false;
++                    pthread_mutex_unlock(&touch_mutex_);
+                 }
+                 if (st != 0xFFFFFFFFu) sendSensorEvent(st);
+             } else if (channel == 14 && msg_id == 0x8005) { // AVInputOpenRequest {open=1, anc=2, ec=3, max_unacked=4}
+diff --git a/milestone-7/src/aa_session.hpp b/milestone-7/src/aa_session.hpp
+index 92f6a67..c7b0f6f 100644
+--- a/milestone-7/src/aa_session.hpp
++++ b/milestone-7/src/aa_session.hpp
+@@ -75,6 +75,9 @@ public:
+     // sent to the phone as a NIGHT_MODE sensor event once it has started that sensor. NBT_NIGHT_MODE=0/1 overrides.
+     // Thread-safe.
+     void postNightMode(bool night);
++    // The car's position (NBT_CAR_GPS=1): sent on ch 1 once the phone starts SENSOR_TYPE_LOCATION (1). Thread-safe.
++    void postLocation(int32_t lat_e7, int32_t lon_e7, int32_t speed_e3, int32_t bearing_e6, bool has_bearing,
++                      int32_t alt_e2, bool has_alt);
+     // Car microphone PCM (16 kHz mono S16LE) for the phone. Thread-safe (capture thread); queued and sent on
+     // ch 14 by the session thread while the phone has the mic open, dropped otherwise.
+     void postMicData(const uint8_t* pcm, size_t len);
+@@ -139,6 +142,14 @@ private:
+     int night_state_;                              // guarded by touch_mutex_: -1 unknown, 0 day, 1 night (car)
+     bool night_started_;                           // guarded by touch_mutex_: phone started sensor 10 this session
+     bool pending_night_;                           // guarded by touch_mutex_: send a NIGHT_MODE event on next drain
++    struct GpsFix {
++        bool valid;
++        int32_t lat_e7, lon_e7, speed_e3, bearing_e6, alt_e2;
++        bool has_bearing, has_alt;
++    };
++    GpsFix gps_fix_;                               // guarded by touch_mutex_
++    bool gps_started_;                             // guarded by touch_mutex_: phone started sensor 1 this session
++    bool pending_gps_;                             // guarded by touch_mutex_: send a LOCATION event on next drain
+     VideoFocusCallback focus_cb_;
+     void* focus_user_data_;
+     MicRequestCallback mic_cb_;
+diff --git a/milestone-7/src/sdr_builder.cpp b/milestone-7/src/sdr_builder.cpp
+index 8e7c702..823af71 100644
+--- a/milestone-7/src/sdr_builder.cpp
++++ b/milestone-7/src/sdr_builder.cpp
+@@ -800,6 +800,42 @@ bool patchTouchConfig(std::vector<uint8_t>& sdr) {
+     return changed;
+ }
+ 
++bool patchSensorChannel(std::vector<uint8_t>& sdr) {
++    if (envFlag("NBT_CAR_GPS") != 1 || sdr.empty()) return false;
++    // SensorSourceService.sensors: LOCATION 1, NIGHT_MODE 10, DRIVING_STATUS 13
++    const uint8_t sc[12] = { 0x0A, 0x02, 0x08, 0x01, 0x0A, 0x02, 0x08, 0x0A, 0x0A, 0x02, 0x08, 0x0D };
++    std::vector<uint8_t> out;
++    size_t n = sdr.size(), pos = 0;
++    bool changed = false;
++    while (pos < n) {
++        const size_t start = pos;
++        uint64_t key;
++        if (!getVarint(&sdr[0], n, pos, key)) return false;
++        const int f = (int)(key >> 3), wt = (int)(key & 7);
++        const size_t valStart = pos;
++        if (!skipValue(&sdr[0], n, pos, wt)) return false;
++        if (f == 1 && wt == 2) {
++            size_t q = valStart;
++            uint64_t l = 0, cid = 0;
++            if (getVarint(&sdr[0], n, q, l) && q + l == pos && firstVarintField(&sdr[0] + q, (size_t)l, 1, cid) && cid == 1) {
++                std::vector<uint8_t> desc;
++                putVarint(desc, (1u << 3) | 0);
++                putVarint(desc, 1);
++                putLen(desc, 2, sc, sizeof(sc));
++                putLen(out, 1, &desc[0], desc.size());
++                changed = true;
++                continue;
++            }
++        }
++        out.insert(out.end(), &sdr[0] + start, &sdr[0] + pos);
++    }
++    if (changed) {
++        printf("[SDR] sensor channel 1: LOCATION (car GPS) + NIGHT_MODE + DRIVING_STATUS\n");
++        sdr.swap(out);
++    }
++    return changed;
++}
++
+ namespace {
+ 
+ // Calls fn(field, wire_type, value, data, len) for each field of a message; false on malformed input.
+diff --git a/milestone-7/src/sdr_builder.hpp b/milestone-7/src/sdr_builder.hpp
+index aa38e95..4f9a6dc 100644
+--- a/milestone-7/src/sdr_builder.hpp
++++ b/milestone-7/src/sdr_builder.hpp
+@@ -36,6 +36,10 @@ bool patchMainVideo(std::vector<uint8_t>& sdr);
+ // Declares the touchscreen (channel 7) as 1280 x NBT_TOUCH_CFG_H (default 720).
+ bool patchTouchConfig(std::vector<uint8_t>& sdr);
+ 
++// NBT_CAR_GPS=1 only: channel 1 declares LOCATION, NIGHT_MODE and DRIVING_STATUS and no other sensor, so the phone
++// takes the car's position (AASession::postLocation) and waits for no sensor nothing feeds. Unset: unchanged.
++bool patchSensorChannel(std::vector<uint8_t>& sdr);
++
+ // Removes whole ChannelDescriptors (top-level field 1) by channel id. The list comes from
+ // NBT_SDR_DROP ("9", "8,9", "none" = keep everything); when unset and NBT_AUDIO_BT is on, the default
+ // is "9" (media sink only) so the phone plays media over Bluetooth A2DP. Car-verified 2026-10-23: the

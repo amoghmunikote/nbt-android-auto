@@ -106,6 +106,9 @@ if test -e $P/session-logs; then
 else
   rm -f /fs/ram3/nbt-aa-logging
 fi
+# the car's GPS for Android Auto's navigation: on, unless $P/car-gps-off
+unset NBT_CAR_GPS
+if test ! -e $P/car-gps-off; then export NBT_CAR_GPS=1; echo "car GPS for Android Auto: on"; fi
 export NBT_AA_VERSION="${V:-unknown}" NBT_AA_SLOT="${S##*/}"
 cd $R
 LD_LIBRARY_PATH=/opt/mm/lib:/opt/mm/lib/cinemo:/lib:/usr/lib ./native_service </dev/null >$NL 2>&1 &

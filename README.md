@@ -21,6 +21,7 @@ Android Auto starts by itself, with sound through the car's speakers and the iDr
 | **iDrive controller** | Controls the phone. <kbd>MENU</kbd> goes back to iDrive |
 | **Buttons** | With a phone connected, <kbd>MEDIA</kbd> opens the media app playing, <kbd>NAV</kbd> the navigation app and <kbd>TEL</kbd> the phone app. <kbd>RADIO</kbd> opens the media app while Android Auto is on screen; elsewhere it is the radio. <kbd>BACK</kbd> goes to the phone, <kbd>OPTION</kbd> opens the option panel with **Settings** |
 | **Steering wheel** | Skip and pause tracks |
+| **Car's GPS** | Android Auto's navigation gets the car's position, direction and speed. Off: a file `car-gps-off` in the package folder, then restart the head unit. Not tried in a car |
 | **Instrument cluster and head-up display** | The phone's navigation in a 6WA or 6WB cluster: arrow and distance, on the 6WB also street and lanes. For a 6WA with a head-up display, a file `hud-classic` in the package's folder draws into the head-up display instead |
 | **Voice assistant** | With Android Auto on screen, press the steering wheel's voice button for Google Assistant; elsewhere it is BMW's voice control |
 | **Volume** | A compact bar at the top of the picture with the level in percent. **Show volume changes in Android Auto** in **Settings** turns it off. Not tried in a car |

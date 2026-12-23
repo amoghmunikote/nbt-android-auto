@@ -877,6 +877,24 @@ int car_night()
     return atoi(p) != 0 ? 1 : 0;
 }
 
+// The car's position for Android Auto (NBT_CAR_GPS=1, nbt-aa-boot.sh): the plugin's line in NBT_RAM_GPS
+// (plugin_car.cpp) goes to the session once a second while it is at most 30 s old;
+// patches/nbt-aad-zz-sensor-gps.patch declares the LOCATION sensor and sends it once the phone has started it.
+void car_position(nbt::AASession& session)
+{
+    const int fd = open(NBT_RAM_GPS, O_RDONLY);
+    if (fd < 0)
+        return;
+    struct stat st;
+    char b[128];
+    int v[7];
+    const ssize_t n = fstat(fd, &st) == 0 && time(0) - st.st_mtime <= 30 ? read(fd, b, sizeof(b) - 1) : 0;
+    close(fd);
+    b[n > 0 ? n : 0] = 0;
+    if (sscanf(b, "%d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6]) == 7)
+        session.postLocation(v[0], v[1], v[2], v[3], v[4] != 0, v[5], v[6] != 0);
+}
+
 bool allowed_key(unsigned k)
 {
     return k == 3 || k == 4 || k == 5 || (k >= 19 && k <= 23) || k == 84 || k == 85 || k == 87 || k == 88 ||
@@ -1027,7 +1045,9 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         session.postNightMode(night_posted != 0);
         printf("AA_NIGHT car is in %s mode at session start\n", night_posted ? "night" : "day");
     }
-    long long next_night_check = 0, next_bluetooth_check = 0;
+    long long next_night_check = 0, next_bluetooth_check = 0, next_position = 0;
+    const char* gps = getenv("NBT_CAR_GPS");
+    const bool car_gps = gps && !strcmp(gps, "1");
     printf("AA_VIDEO_CAPTURE_BEGIN max_seconds=%u max_bytes=8388608 max_frames=%u no_display=1 no_audio_playback=1\n",
            seconds, c.frame_limit);
     if (!session.start(pair[0])) {
@@ -1107,6 +1127,10 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         }
         if (c.live)
             nav_keep(now_ms());
+        if (c.live && car_gps && now_ms() >= next_position) {
+            next_position = now_ms() + 1000;
+            car_position(session);
+        }
         if (!bye_until && c.live && now_ms() >= next_night_check) {
             next_night_check = now_ms() + 1000;
             const int n = car_night();

@@ -270,6 +270,10 @@ void cdsLog(const char* name,const char* file,const bmw::BasicString<unsigned sh
 extern volatile int g_gear;
 bool onGear(void*,const bmw::BasicString<unsigned short>& v);
 bool onHeadlights(void*,const bmw::BasicString<unsigned short>& v);
+bool onGpsPosition(void*,const bmw::BasicString<unsigned short>& v);
+bool onGpsExtended(void*,const bmw::BasicString<unsigned short>& v);
+bool onSpeed(void*,const bmw::BasicString<unsigned short>& v);
+bool carGpsOn();
 extern bool g_pdcFromUs;
 extern volatile bool g_pdcBack;
 extern long long g_pdcReturnUntil;
@@ -314,8 +318,8 @@ bool onCallInfo(void*,const bmw::BasicString<unsigned short>&);
 class CdsSubscribe : public bmw::Runnable {
 public:
     bmw::PluginApp* app;
-    bool registered;
-    CdsSubscribe():app(0),registered(false) {}
+    bool registered,gpsRegistered;
+    CdsSubscribe():app(0),registered(false),gpsRegistered(false) {}
     void run() {
         if(!app||g_stopping)return;
         bmw::BasicString<char> g("driving.gear"),p("sensors.PDCStatus"),d("controls.headlights"),c("communication.currentCallInfo");
@@ -328,6 +332,14 @@ public:
         app->cdsAddPropertyChangedEventHandler(c,0,dc);
         app->cdsAddPropertyChangedEventHandler(kp,0,dk);
         app->cdsAddPropertyChangedEventHandler(hd,0,dh);
+        if(carGpsOn()){
+            bmw::BasicString<char> gp("navigation.GPSPosition"),ge("navigation.GPSExtendedInfo"),gs("driving.speedActual");
+            bmw::CdsDelegate dgp={app,&onGpsPosition},dge={app,&onGpsExtended},dgs={app,&onSpeed};
+            app->cdsAddPropertyChangedEventHandler(gp,0,dgp);
+            app->cdsAddPropertyChangedEventHandler(ge,0,dge);
+            app->cdsAddPropertyChangedEventHandler(gs,0,dgs);
+            gpsRegistered=true;
+        }
         registered=true;
         plog("CDS handlers for driving.gear, sensors.PDCStatus, controls.headlights, communication.currentCallInfo, driving.keyPosition, hmi.display registered",0);
     }
@@ -342,6 +354,13 @@ public:
         app->cdsRemovePropertyChangedEventHandler(c);
         app->cdsRemovePropertyChangedEventHandler(kp);
         app->cdsRemovePropertyChangedEventHandler(hd);
+        if(gpsRegistered){
+            gpsRegistered=false;
+            bmw::BasicString<char> gp("navigation.GPSPosition"),ge("navigation.GPSExtendedInfo"),gs("driving.speedActual");
+            app->cdsRemovePropertyChangedEventHandler(gp);
+            app->cdsRemovePropertyChangedEventHandler(ge);
+            app->cdsRemovePropertyChangedEventHandler(gs);
+        }
     }
 };
 extern CdsSubscribe g_cds;
