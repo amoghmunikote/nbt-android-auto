@@ -83,7 +83,7 @@ struct NavInfo {
     int exit_no;        // a roundabout's exit, counted from the way in (0 = none)
     std::string road, dist_text, road2, lanes; // lanes: "4h,1o,1o" (see nav_status)
     unsigned seq;       // incremented on every write
-    NavInfo() : status(0), type(0), unit(0), type2(-1), dist_m(-1), exit_angle(0), exit_no(0), has_angle(false), seq(0) {}
+    NavInfo() : status(0), type(0), unit(0), type2(-1), dist_m(-1), exit_angle(0), has_angle(false), exit_no(0), seq(0) {}
 };
 NavInfo g_nav;
 pthread_mutex_t g_nav_mx = PTHREAD_MUTEX_INITIALIZER;   // nav_status: AASession's protocol thread; nav_keep: the main loop
