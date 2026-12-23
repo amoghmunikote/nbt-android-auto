@@ -167,6 +167,7 @@ int main(int argc, char** argv) {
         if (!trace) kl::step(most);
         if (!trace) promptRouteIfNeeded(most);
         if (!trace) bluetoothIfNeeded(most);
+        if (!trace) unmuteIfNeeded(most);
         voiceIfNeeded();
         callIfNeeded();
         clock_gettime(CLOCK_MONOTONIC, &t);

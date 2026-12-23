@@ -25,7 +25,7 @@ Android Auto starts by itself, with sound through the car's speakers and the iDr
 | **Instrument cluster and head-up display** | The phone's navigation in a 6WA or 6WB cluster: arrow and distance, on the 6WB also street and lanes. For a 6WA with a head-up display, a file `hud-classic` in the package's folder draws into the head-up display instead |
 | **Voice assistant** | With Android Auto on screen, press the steering wheel's voice button for Google Assistant; elsewhere it is BMW's voice control |
 | **Volume** | A compact bar at the top of the picture with the level in percent. **Show volume changes in Android Auto** in **Settings** turns it off. Not tried in a car |
-| **Mute** | The radio's on / off button also pauses the phone; pressing it again plays on. Only the music is muted: navigation and the Assistant still speak. Not tried in a car |
+| **Mute** | The radio's on / off button also pauses the phone; pressing it again plays on. Only the music is muted: navigation and the Assistant still speak. Starting the music takes the mute off, at the volume from before. Not tried in a car |
 | **Sound** | Music and navigation through the car's speakers. Android Auto music reaches the amplifier unchanged (44.1 kHz, bit for bit at 0 dB gain); everything else goes through a high-quality resampler |
 | **Calls** | Over the car's own Bluetooth telephone, as without Android Auto. The phone pairs and connects by itself once it is plugged in ([below](#usb-and-bluetooth)). A call pauses the music, which plays on afterwards. Android Auto stays on screen when a call comes, is answered and ends (not tried in a car) |
 | **Night mode** | Dark maps with the headlights on |

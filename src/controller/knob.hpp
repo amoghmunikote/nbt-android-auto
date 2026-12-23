@@ -269,6 +269,7 @@ void onWheelVolume(const nbt::most::View& m);
 void onVolKnob(const nbt::most::View& m, void*);
 void onVolume(const nbt::most::View& m, void*);
 bool takeMutePause();   // true once if the phone is paused because of the mute key
+void unmuteIfNeeded(nbt::most::Client& most);   // music playing under the radio's mute takes it off
 const char* const kAuxSourceFile = NBT_RAM_AUXSOURCE;
 void listenIfNeeded(nbt::most::Client& most);
 void sourceBackIfNeeded(nbt::most::Client& most);
