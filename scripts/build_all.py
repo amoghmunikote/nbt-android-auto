@@ -184,7 +184,7 @@ def main():
 
     if (ROOT / ".local").is_dir() and not local_setup.LOCAL.exists():
         raise SystemExit("the private files folder is called local now (it was .local): ren .local local")
-    if not local_setup.checklist():
+    if not local_setup.checklist(args.install):
         raise SystemExit("missing files in local (above): nothing built")
     car = car_login(args.car) if args.install else None
     local_setup.use_mingit()

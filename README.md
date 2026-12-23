@@ -6,7 +6,7 @@ Wired Android Auto on the original BMW NBT, iDrive 4 (F-series, 2013–2016). Pl
 Android Auto starts by itself, with sound through the car's speakers and the iDrive controller to drive it.
 
 > [!IMPORTANT]
-> **This version has not been compiled or tried in a car yet.** It joins two code bases that each ran in a car, but not
+> **This version compiles, but has not been tried in a car yet.** It joins two code bases that each ran in a car, but not
 > together. Treat the first build as a test build.
 
 [![Install](https://img.shields.io/badge/Install-2ea44f?style=for-the-badge&logo=githubactions&logoColor=white)](#install)

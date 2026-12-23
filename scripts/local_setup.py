@@ -80,7 +80,7 @@ def marks():
     return tuple("\033[%sm%s\033[0m" % (code, symbol) for code, symbol in zip(("32", "31"), symbols))
 
 
-def checklist():
+def checklist(install=False):
     """Check every file the build needs, all of them required; print the list only when one is missing. Returns True
     when all are there."""
     windows = os.name == "nt"
@@ -99,8 +99,9 @@ def checklist():
         ((AA_PEM / "cert.pem").is_file(), "local/pem/cert.pem  (Android Auto identity)"),
         ((AA_PEM / "key.pem").is_file(), "local/pem/key.pem"),
         ((AA_PEM / "ca.pem").is_file(), "local/pem/ca.pem"),
-        (PASSWORD.is_file(), "local/password.txt  (the car's SSH password)"),
     ]
+    if install:
+        items.append((PASSWORD.is_file(), "local/password.txt  (the car's SSH password)"))
     if not windows:
         items.append((shutil.which("git") is not None, "git on PATH"))
     if all(there for there, _ in items):
