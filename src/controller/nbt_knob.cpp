@@ -182,7 +182,7 @@ int main(int argc, char** argv) {
         }
     }
     unlink(kOutWant);
-    if (g_promptBuilt) { connectionCmd(most, 0x054, g_promptConn); unlink(kPromptReady); usleep(200000); }
+    if (g_promptBuilt) { promptRouteEnd(most); usleep(200000); }
     if (subscribed) { sourceNotification(most, false); usleep(200000); }
     if (trace && g_notify_n) { notifyAll(most, false); usleep(200000); }
     if (!trace) { bluetoothFinish(most); kl::finish(most); usleep(200000); }

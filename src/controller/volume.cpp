@@ -36,16 +36,12 @@ static bool g_volWheelHeld = false;
 
 static bool g_muted = false;
 
-// The radio's mute is on the music (entertainment volume 0 after the key). Music that starts playing under it takes it
-// off again (unmuteIfNeeded): the panel's own mute key once more, so iDrive restores the volume it had. The panel sends
-// each receiver its own copy of a key, and iDrive's program (HmiMain3D, its handler read on 2026-12-23) only shows the
-// volume popup on it: the muting is the audio master's, whose program is not in the OS image we have. So every copy of
-// the last press is repeated, to each address it went to.
+// The radio's mute is a connection of the audio master, 008, in the same table as the sources (car logs 2026-12-23:
+// it appears on the mute key and the source goes to state 01; our prompt connection b8, built under it, is muted too,
+// state 04). So the table says whether the car is muted (carMute, from onSource), and 054 Remove 008 takes the mute
+// off: for good when music starts playing under it (unmuteIfNeeded), and for the length of a prompt or the Assistant
+// (promptRouteIfNeeded, audio_source.cpp). Pressing the mute key again from here does nothing (car, three times).
 static bool g_mediaMuted = false, g_sawSilent = false;   // silent: the phone's music not playing since the mute
-enum { kMuteCopies = 6 };
-static nbt::most::Msg g_muteKeyMsg[kMuteCopies];         // the panel's last mute press, one per address it went to
-static int g_muteKeyCount = 0;
-static long long g_muteCopyAt = -100000;
 static pthread_mutex_t g_muteMx = PTHREAD_MUTEX_INITIALIZER;
 
 // The mute key (the radio's on / off button) also pauses the phone, and unmuting plays again: muting alone left the
@@ -82,6 +78,21 @@ static void mutePauseIfNeeded(long long now) {
         wheelKeyLine(85, 1, "UNMUTE_PLAY");
         wheelKeyLine(85, 0, "UNMUTE_PLAY");
     }
+}
+
+// MOST thread (onSource): the car's mute came on or went off (not reported while we lift it for a prompt)
+void carMute(bool on) {
+    pthread_mutex_lock(&g_muteMx);
+    const bool changed = on != g_mediaMuted;
+    if (changed) g_sawSilent = false;
+    g_mediaMuted = on;
+    pthread_mutex_unlock(&g_muteMx);
+    if (!changed) return;
+    printf("[Volume] the radio's mute %s\n", on ? "on" : "off");
+    if (!on) {
+        g_muted = false;
+        unlink(NBT_RAM_MUTED);
+    } else if (FILE* f = fopen(NBT_RAM_MUTED, "w")) fclose(f);   // for aa_media_out: prompts go over b8
 }
 
 // Steering wheel volume +/- (15/02 401: 00 00 02 01 up, 00 00 01 01 down, 00 00 00 00 released)
@@ -147,18 +158,6 @@ void onVolKnob(const nbt::most::View& m, void*) {
     if (m.fkt == 0xC04) {
         if (m.data[0] == 0x01) {
             g_muteKeyAt = g_volKeyAt = now;
-            pthread_mutex_lock(&g_muteMx);
-            if (now - g_muteCopyAt > 300) g_muteKeyCount = 0;   // a new press
-            g_muteCopyAt = now;
-            int i = 0;
-            while (i < g_muteKeyCount && g_muteKeyMsg[i].dst != m.dst) ++i;
-            if (i == g_muteKeyCount && i < kMuteCopies) {
-                nbt::most::Msg& c = g_muteKeyMsg[g_muteKeyCount++];
-                c.txType = 0; c.varTag = 1; c.varVal = 0; c.hdrTag = 0xFFFFu;
-                c.dst = m.dst; c.src = m.src; c.fblock = m.fblock; c.inst = m.inst; c.fkt = m.fkt; c.opType = m.op;
-                printf("[Volume] mute key %04X->%04X\n", m.src, m.dst);
-            }
-            pthread_mutex_unlock(&g_muteMx);
         }
     } else if (m.fkt == 0xC01) {
         if (m.data[0] == 0x01 || m.data[0] == 0x02) {
@@ -180,14 +179,6 @@ void onVolume(const nbt::most::View& m, void*) {
     const unsigned type = kind == 0 ? 1 : kind == 0x19 ? 2 : 0x100 + kind;
     if (level == 0 && now - g_muteKeyAt < 1000) g_muted = true;
     else if (level > 0) g_muted = false;
-    // an entertainment volume above 0 by itself (a source switch) also ends the mute, but not while our prompt
-    // connection is up: what the car reports then is not known to be the music's
-    if (kind == 0 && level > 0 && !g_promptBuilt && g_mediaMuted) {
-        pthread_mutex_lock(&g_muteMx);
-        g_mediaMuted = false;
-        pthread_mutex_unlock(&g_muteMx);
-        unlink(NBT_RAM_MUTED);
-    }
     // Only show the popup in response to user volume controls (knob, mute, wheel +/-); ignore unsolicited
     // C08 broadcasts that the audio master sends on source switches or prompt/call transitions.
     // Real volume steps arrive within ~150 ms; 100F sends a revert C08 (01 00 entertainment) ~500 ms after
@@ -207,16 +198,7 @@ void onVolume(const nbt::most::View& m, void*) {
         return;
     }
     if (kind == 0x19) g_telVolAt = now;
-    else if (kind == 0) {
-        mutePauseIfNeeded(now);
-        // for aa_media_out: the mute is for the music only, navigation and the Assistant go over b8 while it is on
-        pthread_mutex_lock(&g_muteMx);
-        if (g_muted && !g_mediaMuted) g_sawSilent = false;
-        g_mediaMuted = g_muted;
-        pthread_mutex_unlock(&g_muteMx);
-        if (!g_muted) unlink(NBT_RAM_MUTED);
-        else if (FILE* f = fopen(NBT_RAM_MUTED, "w")) fclose(f);
-    }
+    else if (kind == 0) mutePauseIfNeeded(now);
     char line[64], tmp[64];
     const int k = snprintf(line, sizeof(line), "%lu %u %u %d %u\n", ++n, level, max, g_muted ? 1 : 0, type);
     snprintf(tmp, sizeof(tmp), "%s.tmp", kVolumeFile);
@@ -231,33 +213,24 @@ void onVolume(const nbt::most::View& m, void*) {
 }
 
 // main thread: the phone's music started under the radio's mute (played on the phone, by the Assistant): the mute off.
-// Once per mute, and only after the music was seen not playing under it (a phone that ignored our pause stays muted).
+// Only after the music was seen not playing under it (a phone that ignored our pause stays muted). The master restores
+// the volume it had.
 void unmuteIfNeeded(nbt::most::Client& most) {
+    bool send = false;
     pthread_mutex_lock(&g_muteMx);
-    int copies = 0;
-    nbt::most::Msg m[kMuteCopies];
-    if (g_mediaMuted && g_muteKeyCount && sessionRunning() && g_lastSource == (int)g_auxSource && !g_bmwMicBusy &&
+    if (g_mediaMuted && sessionRunning() && g_lastSource == (int)g_auxSource && !g_bmwMicBusy && !g_promptBuilt &&
         access(NBT_RAM_CAR_CALL, F_OK) != 0 && access(NBT_RAM_VOICE, F_OK) != 0 && access(NBT_RAM_MIC_OPEN, F_OK) != 0) {
         if (mediaState() != 2) g_sawSilent = true;
         else if (g_sawSilent) {
-            copies = g_muteKeyCount;
-            for (int i = 0; i < copies; ++i) m[i] = g_muteKeyMsg[i];
-            g_mediaMuted = false;
+            send = true;
+            g_sawSilent = false;
             g_mutePaused = false;                     // it plays already: no play key from the unmute
-            g_muteKeyAt = g_volKeyAt = nowMs();       // the volume coming back is the popup's, as after the key
         }
     }
     pthread_mutex_unlock(&g_muteMx);
-    if (!copies) return;
-    printf("[Volume] the music plays under the mute: mute key to take it off, to %d address(es)\n", copies);
-    for (uint8_t down = 1;; down = 0) {
-        for (int i = 0; i < copies; ++i) {
-            m[i].data.assign(1, down);
-            most.send(m[i]);
-        }
-        if (!down) break;
-        usleep(100000);
-    }
+    if (!send) return;
+    const unsigned h = connectionCmd(most, 0x054, kMuteConn);
+    printf("[Volume] the music plays under the mute: remove %02X (handle %04X)\n", kMuteConn, h);
 }
 
 }  // namespace knob

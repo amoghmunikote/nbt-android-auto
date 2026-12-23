@@ -153,6 +153,32 @@ static const char* const kMicOpen = NBT_RAM_MIC_OPEN;
 
 static bool g_voiceMute = false;
 
+// The radio's mute (008) silences b8 too: it is removed while a prompt or the Assistant plays and built again after,
+// with b8 still up, so what else was playing stays silent all along. g_lift: ours is off / being put back.
+enum { LIFT_NONE, LIFT_OFF, LIFT_BACK };
+static volatile int g_lift = LIFT_NONE;
+static volatile bool g_muteInTable = false;   // 008 is in the source master's table
+static volatile bool g_promptAcked = false;   // b8 built
+static bool g_promptReadyDone = false;
+static long long g_liftAt = 0;
+
+static void promptReady() {
+    if (FILE* f = fopen(kPromptReady, "w")) fclose(f);
+    g_promptReadyDone = true;
+}
+
+static void promptDown() {
+    unlink(kPromptReady);
+    g_promptReadyDone = false;
+    g_promptAcked = false;
+}
+
+void promptRouteEnd(nbt::most::Client& most) {
+    if (g_lift == LIFT_OFF) connectionCmd(most, 0x053, kMuteConn);
+    if (g_promptBuilt) connectionCmd(most, 0x054, g_promptConn);
+    promptDown();
+}
+
 void promptRouteIfNeeded(nbt::most::Client& most) {
     if (!g_promptConn) return;
     const long long now = nowMs();
@@ -166,16 +192,39 @@ void promptRouteIfNeeded(nbt::most::Client& most) {
         else printf("[Prompt] Google Assistant over\n");
     }
     const bool want = (access(kPromptReq, F_OK) == 0 || voice) && sessionRunning();
+    if (g_lift == LIFT_BACK && (g_muteInTable || now - g_liftAt > 2000)) {
+        g_lift = LIFT_NONE;
+        if (!g_muteInTable) carMute(false);   // it did not come back: the car is not muted
+    }
     if (want && !g_promptBuilt) {
-        unlink(kPromptReady);
+        promptDown();
         g_promptHandle = connectionCmd(most, 0x053, g_promptConn);
         g_promptBuilt = true;
         printf("[Prompt] Android Auto prompt: build %02X (handle %04X)\n", g_promptConn, g_promptHandle);
+    } else if (want && g_promptAcked && !g_promptReadyDone && g_lift != LIFT_BACK) {
+        if (g_muteInTable && g_lift != LIFT_OFF) {
+            g_lift = LIFT_OFF;
+            g_liftAt = now;
+            const unsigned h = connectionCmd(most, 0x054, kMuteConn);
+            printf("[Prompt] the radio is muted: remove %02X while this plays (handle %04X)\n", kMuteConn, h);
+        } else if (!g_muteInTable || now - g_liftAt > 1000) {
+            if (g_muteInTable) printf("[Prompt] %02X is still there: the prompt plays muted\n", kMuteConn);
+            promptReady();
+        }
     } else if (!want && g_promptBuilt) {
+        if (g_lift == LIFT_OFF) {             // the mute first, b8 once it is back
+            promptDown();
+            g_lift = LIFT_BACK;
+            g_liftAt = now;
+            const unsigned h = connectionCmd(most, 0x053, kMuteConn);
+            printf("[Prompt] put the mute back (%02X, handle %04X)\n", kMuteConn, h);
+            return;
+        }
+        if (g_lift == LIFT_BACK) return;
         const unsigned h = connectionCmd(most, 0x054, g_promptConn);
         g_promptBuilt = false;
         g_promptHandle = 0;
-        unlink(kPromptReady);
+        promptDown();
         printf("[Prompt] prompt over: remove %02X (handle %04X)\n", g_promptConn, h);
     }
 }
@@ -189,7 +238,7 @@ void onSourceResult(const nbt::most::View& m, void*) {
     for (size_t i = 2; i < m.len && i < 8; ++i) printf(" %02x", m.data[i]);
     printf("\n");
     if (m.fkt == 0x053 && handle == g_promptHandle && g_promptBuilt && m.op == 0xD) {
-        if (FILE* f = fopen(kPromptReady, "w")) fclose(f);
+        g_promptAcked = true;                 // promptRouteIfNeeded writes kPromptReady
     }
 }
 
@@ -238,7 +287,7 @@ void onSource(const nbt::most::View& m, void*) {
     if (m.fkt != 0xC03 || m.len < 2) return;
     // {00 00} then per connection {id hi, id lo, state}: state 00 playing, 04 muted by an interrupting connection
     int s = -2, aux = -1, other = -1, call = -1;
-    bool interrupting = false, micBusy = false;
+    bool interrupting = false, micBusy = false, muted = false;
     for (size_t i = 2; i + 2 < (size_t)m.len && i < 2 + 3 * 8; i += 3) {
         const unsigned id = (unsigned)m.data[i] << 8 | m.data[i + 1];
         if (id == g_auxSource && aux < 0) aux = m.data[i + 2];
@@ -246,6 +295,7 @@ void onSource(const nbt::most::View& m, void*) {
         if (other < 0 && !isMainSource(id)) other = (int)id;
         if (call < 0 && isCallConnection(id)) call = (int)id;
         if (isBmwMicConnection(id)) micBusy = true;
+        if (id == kMuteConn) muted = true;
         if (!isMainSource(id) && id != 0xb8 && id != g_auxSource) interrupting = true;
     }
     static uint8_t lastTable[24];
@@ -259,6 +309,8 @@ void onSource(const nbt::most::View& m, void*) {
         printf("\n");
     }
     g_bmwMicBusy = micBusy;
+    g_muteInTable = muted;
+    if (g_lift == LIFT_NONE) carMute(muted);      // while we have it off, the car is still muted for us
     voiceSourceState(aux, other, m);
     callState(call, interrupting);
     if (s == g_lastSource) return;                        // the same status once per receiver

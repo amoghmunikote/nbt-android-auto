@@ -203,6 +203,7 @@ extern bool g_promptBuilt;
 // however long listening, thinking and answering take. Not on the phone's own source: the phone handles its music.
 const char* const kVoice = NBT_RAM_VOICE;
 void promptRouteIfNeeded(nbt::most::Client& most);
+void promptRouteEnd(nbt::most::Client& most);   // at our exit: the mute back, b8 gone
 void onSourceResult(const nbt::most::View& m, void*);
 extern volatile bool g_bmwMicBusy;
 bool isBmwMicConnection(unsigned id);
@@ -269,6 +270,8 @@ void onWheelVolume(const nbt::most::View& m);
 void onVolKnob(const nbt::most::View& m, void*);
 void onVolume(const nbt::most::View& m, void*);
 bool takeMutePause();   // true once if the phone is paused because of the mute key
+const unsigned kMuteConn = 0x08;   // the audio master's connection that is the radio's mute
+void carMute(bool on);          // from the connection table
 void unmuteIfNeeded(nbt::most::Client& most);   // music playing under the radio's mute takes it off
 const char* const kAuxSourceFile = NBT_RAM_AUXSOURCE;
 void listenIfNeeded(nbt::most::Client& most);
