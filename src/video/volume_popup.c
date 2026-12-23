@@ -17,17 +17,11 @@ static int pill_text_width(const char* t)
     return w;
 }
 
-/* centred across the area beside Android Auto's bar, at the top */
+/* in the middle of the screen, left to right, at the top */
 int vol_x(void)
 {
-    const int avail = g_sub.fw - g_lay.bar;
-    const int base = g_lay.right ? 0 : g_lay.bar;
-    int x = base + (avail - PILL_W) / 2;
-    if (x < 0)
-        x = 0;
-    if (x + PILL_W > g_sub.fw)
-        x = g_sub.fw - PILL_W;
-    return x;
+    const int x = (g_sub.fw - PILL_W) / 2;
+    return x < 0 ? 0 : x;
 }
 
 int vol_y(void)

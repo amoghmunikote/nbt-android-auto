@@ -317,7 +317,7 @@ extern struct g_fps_t g_fps;
  * Android Auto's dock, the phone's navigation bar, runs down the driver's side of the picture
  * (/fs/ram3/nbt-aa-drive-side, written by native_service: "left" or "right"; none = left). Every overlay drawn into
  * the subpicture (the volume popup, the frame rate box) stays clear of it:
- *   the volume popup centred as before, pushed past the bar only if it would reach it; the frame rate box in the top
+ *   the volume popup in the middle of the screen whatever the bar's side; the frame rate box in the top
  *     corner, past the bar's width when the bar is on its side
  * CAR-INPUT(aa-navbar-width): the bar's width is provisional, a little wider than it looks to be, so the overlays
  * rather keep away too far; decoder.aabar (pixels, in the package) overrides it while it is measured. All of it is
@@ -347,8 +347,8 @@ void sub_put(int x, int y, int w, int h, const uint8_t* src);
 void sub_commit(void);
 
 /* ---- the volume bar ----
- * iDrive's own volume popup is behind Android Auto's picture, so ours is drawn into it: a 376 x 48 pill at the top, centred
- * beside Android Auto's bar (vol_x, g_lay), with an icon by the kind of sound, a bar and the percent. It slides down and
+ * iDrive's own volume popup is behind Android Auto's picture, so ours is drawn into it: a 376 x 48 pill at the top, centred on
+ * the screen left to right (vol_x), with an icon by the kind of sound, a bar and the percent. It slides down and
  * fades in, stays PILL_SHOW_MS after the last change and slides back up.
  * The level comes from /fs/ram3/nbt-aa-volume, one line "<number> <level> <maximum> <muted 0/1> <type>", written by
  * nbt_knob from the audio master's volume status (MOST 20/00 C08) on every step (the number counts up, so the same
