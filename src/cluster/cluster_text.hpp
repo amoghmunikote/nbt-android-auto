@@ -12,8 +12,8 @@
 //     "P. Lukšio g." showed as "P. Luk¨io g." and "S. Žukausko g." as "S. ´ukausko g.", Latin-1's ¨ and ´ at the bytes
 //     A8 and B4 that ISO-8859-15 gives š and Ž). So only Latin-1 letters go as one byte; Š š Ž ž Œ œ Ÿ € (where
 //     ISO-8859-15 differs) send the street in UTF-16, which showed š ė ų ę č right on the same car (2026-12-12).
-// The field shows about 15 characters and cuts on the left: fitStreet works on characters; in the UTF-16 text a CJK or
-// Hangul character counts as two (as wide as two Latin ones in the fonts that have them; the cluster's not measured).
+// fitStreet makes a street fit its field: in pixels on the 6WB (px6wb), in columns elsewhere, a CJK or Hangul character as
+// two (as wide as two Latin ones in the fonts that have them).
 #pragma once
 #include <ctype.h>
 #include <stddef.h>
@@ -62,7 +62,28 @@ inline int width(unsigned c) {
            (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFE30 && c <= 0xFE4F) || (c >= 0xFF00 && c <= 0xFF60) ||
            (c >= 0xFFE0 && c <= 0xFFE6) ? 2 : 1;
 }
-inline int width(const std::vector<unsigned>& s, size_t n) { int w = 0; for (size_t i = 0; i < n; ++i) w += width(s[i]); return w; }
+// pixels a character takes in the 6WB's street field (font 16 of its firmware, 32 px high: the widths it draws with; two
+// photos of an F10's cluster, 2026-12-22, agree within 1.6 px); its HUD's (font 13) are 0.84 to 0.94 of them
+inline int px6wb(unsigned c) {
+    static const unsigned char px[] = {   // U+0020..007E, U+00A0..017F
+        6, 10, 14, 18, 16, 28, 19, 8, 10, 9, 15, 16, 8, 10, 8, 9, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 8, 8, 17, 16, 17, 15,
+        28, 19, 18, 18, 19, 16, 15, 20, 19, 8, 16, 18, 14, 25, 20, 21, 16, 21, 17, 16, 17, 19, 18, 25, 18, 17, 16, 10, 9, 10, 15, 16,
+        12, 16, 17, 14, 17, 16, 12, 17, 17, 8, 8, 16, 8, 26, 17, 16, 17, 17, 11, 14, 12, 17, 15, 23, 15, 15, 14, 12, 8, 12, 20, 6,
+        10, 17, 17, 19, 18, 8, 17, 12, 27, 12, 14, 17, 9, 27, 12, 13, 16, 12, 12, 12, 17, 19, 8, 12, 12, 13, 14, 27, 27, 28, 15, 19,
+        19, 19, 19, 18, 19, 28, 19, 16, 16, 16, 16, 8, 8, 8, 9, 20, 20, 21, 21, 21, 21, 21, 17, 21, 19, 19, 19, 19, 17, 16, 16, 16,
+        16, 16, 16, 16, 16, 25, 15, 16, 16, 16, 16, 8, 8, 8, 8, 16, 17, 16, 16, 16, 16, 16, 16, 16, 17, 17, 17, 17, 15, 17, 16, 18,
+        16, 19, 16, 18, 16, 18, 14, 18, 14, 18, 15, 18, 14, 19, 18, 20, 17, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 20, 17, 20, 17, 20,
+        17, 20, 17, 19, 17, 21, 17, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 24, 15, 16, 8, 18, 17, 16, 14, 8, 14, 8, 14, 8, 14, 11,
+        15, 8, 20, 17, 20, 17, 20, 17, 18, 20, 17, 21, 16, 21, 16, 21, 16, 30, 26, 17, 11, 17, 11, 17, 11, 16, 14, 16, 14, 16, 14, 16,
+        14, 17, 12, 17, 12, 17, 12, 19, 17, 19, 17, 19, 17, 19, 17, 19, 17, 19, 17, 25, 23, 17, 15, 18, 16, 14, 16, 14, 16, 14, 8 };
+    return c >= 0x20 && c < 0x7F ? px[c - 0x20] : c >= 0xA0 && c < 0x180 ? px[c - 0xA0 + 0x5F] : width(c) == 2 ? 32 : 18;
+}
+// the field is 303 px wide and centred, 209 beside a road sign picture (the text then right-aligned); the HUD's 280 and
+// 190. What is wider loses its last letters (its first beside a picture). A few px less, for a letter drawn 1 px wider
+const int k6wbStreetPx = 298, k6wbStreetPxPicture = 205;
+
+typedef int (*Width)(unsigned);
+inline int width(const std::vector<unsigned>& s, size_t n, Width wide = width) { int w = 0; for (size_t i = 0; i < n; ++i) w += wide(s[i]); return w; }
 
 inline size_t find(const std::vector<unsigned>& s, const char* latin1) {   // latin1: one byte per character
     const size_t n = std::string(latin1).size();
@@ -88,13 +109,14 @@ inline unsigned plain(unsigned c) {
     return c >= 0x2010 && c <= 0x2015 ? '-' : c == 0x2018 || c == 0x2019 || c == 0x201A || c == 0x201B ? '\'' :
            c >= 0x201C && c <= 0x201F ? '"' : c;
 }
-// the field shows about 15 characters and cuts on the left (as nbt_cluster's fitStreet until 2026-12-11, on bytes); the
-// colour HUD's street line 0x0C about 22 (Rainer's F11, discussion 56, 2026-12-14), the 6WA HUD's top line 21
+// the columns of the other fields: the colour HUD's street line 0x0C about 22 (Rainer's F11, discussion 56, 2026-12-14), the 6WA HUD's top line 21
 // (fskop123-lab's F10, #53, 2026-12-13), a plain 6WA's 18. Symbols (above) are left out and the words after them kept
 // (until 2026-12-19 the cluster showed only the first of Waze's streets joined with " • "). What does not fit: as many
 // words as fit, then the next one cut with a point if 3 of its letters fit ("Str. Iuliu Hatieganu" in 18: "Str. Iuliu
 // Hatieg.", owner 2026-12-19; until then whole words only, "Str. Iuliu")
-inline std::vector<unsigned> fitStreet(std::vector<unsigned> s, int cols = 15) {
+// wide: what a character takes of cols; px6wb with the 6WB's pixels (until 2026-12-22 15 characters in the cluster and 24
+// in its HUD: "J. Tiškevičiaus" in one, "J. Tiškevičiaus g." in the other)
+inline std::vector<unsigned> fitStreet(std::vector<unsigned> s, int cols = 15, Width wide = width) {
     {   // symbols out, spaces single, none at either end
         std::vector<unsigned> t;
         for (size_t i = 0; i < s.size(); ++i) {
@@ -113,17 +135,17 @@ inline std::vector<unsigned> fitStreet(std::vector<unsigned> s, int cols = 15) {
         s.erase(s.begin() + p, s.begin() + p + std::string(longForms[i]).size());
         s.insert(s.begin() + p, shortForm, shortForm + 4);
     }
-    if (width(s, s.size()) <= cols) return s;
+    if (width(s, s.size(), wide) <= cols) return s;
     if (find(s, "Richtung ") == 0) s.erase(s.begin(), s.begin() + 9);   // "Richtung Rhönstr." -> "Rhönstr."
-    if (width(s, s.size()) <= cols) return s;
+    if (width(s, s.size(), wide) <= cols) return s;
     size_t cut = 0;                                  // whole words: the last space with at most cols columns before it
-    for (size_t i = 0; i < s.size() && width(s, i) <= cols; ++i)
+    for (size_t i = 0; i < s.size() && width(s, i, wide) <= cols; ++i)
         if (s[i] == ' ') cut = i;
     // the next word, cut: as many of its characters as fit with the point, if that is 3 or more
     const size_t from = cut ? cut + 1 : 0;
-    const int room = cols - width(s, from) - 1;      // columns for its characters, the point after them
+    const int room = cols - width(s, from, wide) - wide('.');   // for its characters, the point after them
     size_t end = from, letters = 0;
-    while (end < s.size() && s[end] != ' ' && width(s, end + 1) - width(s, from) <= room) { ++end; ++letters; }
+    while (end < s.size() && s[end] != ' ' && width(s, end + 1, wide) - width(s, from, wide) <= room) { ++end; ++letters; }
     std::vector<unsigned> o(s.begin(), s.begin() + (letters >= 3 ? end : cut));
     while (!o.empty() && (o.back() == ' ' || o.back() == '-' || o.back() == ',')) o.pop_back();
     if (letters >= 3 && !o.empty() && o.back() != '.' && width(o.back()) == 1) o.push_back('.');   // none after CJK

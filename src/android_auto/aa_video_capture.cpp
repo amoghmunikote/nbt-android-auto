@@ -24,6 +24,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <signal.h>
+#include <pthread.h>
 #include <time.h>
 #include <errno.h>
 #include <stdio.h>
@@ -58,10 +59,11 @@ namespace {
 //                                                3 lanes[] {1 directions[] {1 shape, 2 highlighted}}}}
 //   0x8007 NavigationCurrentPosition {1 step_distance {1 distance {1 meters, 2 display_value, 3 display_units}}}
 // older phones:
-//   0x8004 NextTurnEvent             {1 road, 2 turn_side, 3 event, 6 exit_angle}
+//   0x8004 NextTurnEvent             {1 road, 2 turn_side, 3 event, 5 turn_number, 6 exit_angle}
 //   0x8005 NextTurnDistanceEvent     {1 distance_m, 3 display_distance_e3, 4 unit}
 // Maneuver type = androidx.car.app.navigation.model.Maneuver TYPE_*.
-// nav.state is written atomically (tmp + rename) whenever something changes; the file is small and in RAM.
+// nav.state is written atomically (tmp + rename) whenever something changes, and every 5 s while the phone guides
+// (nav_keep); the file is small and in RAM.
 enum NavMessage {
     kNavStatus = 0x8003,
     kNextTurnEvent = 0x8004,         // old phones
@@ -78,11 +80,13 @@ struct NavInfo {
     long long dist_m;   // distance to the next maneuver in metres (-1 = unknown)
     long long exit_angle;
     bool has_angle;
+    int exit_no;        // a roundabout's exit, counted from the way in (0 = none)
     std::string road, dist_text, road2, lanes; // lanes: "4h,1o,1o" (see nav_status)
     unsigned seq;       // incremented on every write
-    NavInfo() : status(0), type(0), unit(0), type2(-1), dist_m(-1), exit_angle(0), has_angle(false), seq(0) {}
+    NavInfo() : status(0), type(0), unit(0), type2(-1), dist_m(-1), exit_angle(0), exit_no(0), has_angle(false), seq(0) {}
 };
 NavInfo g_nav;
+pthread_mutex_t g_nav_mx = PTHREAD_MUTEX_INITIALIZER;   // nav_status: AASession's protocol thread; nav_keep: the main loop
 
 // ---- minimal protobuf reader (no generated code on the head unit) ----
 
@@ -210,18 +214,42 @@ std::string pb_str(const uint8_t* p, size_t len, unsigned num)
     return s;
 }
 
+// The step's road (field 2) into road, with the text of its cue (field 4, else 5: string 1, else 2) as "road / cue" when it
+// does not have it yet: Google Maps names many roads by their number only and has the street in the cue, and nbt_cluster
+// then shows the street name (ctext::preferStreet). After valinet/nbt-aacp (Rainer Tok's, discussion 56)
+void step_road(const uint8_t* st, size_t sn, std::string& road)
+{
+    const uint8_t* d;
+    size_t n;
+    if (pb_sub(st, sn, 2, &d, &n))
+        road = pb_str(d, n, 1);
+    else
+        road.clear();
+    for (unsigned f = 4; f <= 5; ++f) {
+        if (!pb_sub(st, sn, f, &d, &n))
+            continue;
+        std::string c = pb_str(d, n, 1);
+        if (c.empty())
+            c = pb_str(d, n, 2);
+        if (!c.empty() && c.size() <= 48 && road.find(c) == std::string::npos) {
+            road = road.empty() ? c : road + " / " + c;
+            break;
+        }
+    }
+}
+
 // ---- nav.state ----
 
 void nav_write()
 {
-    char buf[512];
+    char buf[768];
     ++g_nav.seq;
     int n = snprintf(buf, sizeof(buf),
                      "seq=%u\nstatus=%d\ntype=%d\nangle=%lld\nhas_angle=%d\ndist_m=%lld\ndist_text=%s\nunit=%d\nroad=%s\n"
-                     "type2=%d\nroad2=%s\nlanes=%s\n",
+                     "type2=%d\nroad2=%s\nlanes=%s\nexitno=%d\n",
                      g_nav.seq, g_nav.status, g_nav.type, g_nav.exit_angle, g_nav.has_angle ? 1 : 0, g_nav.dist_m,
                      g_nav.dist_text.c_str(), g_nav.unit, g_nav.road.substr(0, 120).c_str(), g_nav.type2,
-                     g_nav.road2.substr(0, 120).c_str(), g_nav.lanes.c_str());
+                     g_nav.road2.substr(0, 120).c_str(), g_nav.lanes.c_str(), g_nav.exit_no);
     if (n <= 0)
         return;
     int fd = open("/fs/ram3/nbt-aa-native/nav.state.tmp", O_WRONLY | O_CREAT | O_TRUNC, 0644);
@@ -233,8 +261,8 @@ void nav_write()
         rename("/fs/ram3/nbt-aa-native/nav.state.tmp", "/fs/ram3/nbt-aa-native/nav.state");
 }
 
-// AASession navigation callback: one message of the navigation status channel
-void nav_status(uint16_t id, const uint8_t* b, size_t len, void*)
+// one message of the navigation status channel
+void nav_update(uint16_t id, const uint8_t* b, size_t len)
 {
     long long x;
     const uint8_t* d;
@@ -251,6 +279,7 @@ void nav_status(uint16_t id, const uint8_t* b, size_t len, void*)
         if (pb_sub(st, sn, 1, &d, &n)) { // maneuver
             g_nav.type = 0;
             g_nav.has_angle = false;
+            g_nav.exit_no = 0;
             if (pb_int(d, n, 1, &x))
                 g_nav.type = (int)x;
             if (pb_int(d, n, 3, &x)) {
@@ -258,8 +287,7 @@ void nav_status(uint16_t id, const uint8_t* b, size_t len, void*)
                 g_nav.has_angle = true;
             }
         }
-        if (pb_sub(st, sn, 2, &d, &n)) // road
-            g_nav.road = pb_str(d, n, 1);
+        step_road(st, sn, g_nav.road);
         // lanes of this step: field 3 repeated {1 repeated LaneDirection {1 shape, 2 highlighted}} -> "4h,1o,1o" (left to
         // right; per lane the highlighted direction, else the first; shape 1 straight, 2/3 slight, 4/5 normal, 6/7 sharp,
         // 8/9 u-turn left/right; h = highlighted, o = other)
@@ -298,8 +326,7 @@ void nav_status(uint16_t id, const uint8_t* b, size_t len, void*)
             g_nav.type2 = 0;
             if (pb_sub(st2, sn2, 1, &d, &n) && pb_int(d, n, 1, &x))
                 g_nav.type2 = (int)x;
-            if (pb_sub(st2, sn2, 2, &d, &n))
-                g_nav.road2 = pb_str(d, n, 1);
+            step_road(st2, sn2, g_nav.road2);
         }
         if (!g_nav.status)
             g_nav.status = 1;
@@ -330,6 +357,7 @@ void nav_status(uint16_t id, const uint8_t* b, size_t len, void*)
                 }
         g_nav.type = hs && side == 1 ? pl : hs && side == 2 ? pr : (pl == pr ? pl : 0);
         g_nav.road = pb_str(b, len, 1);
+        g_nav.exit_no = pb_int(b, len, 5, &x) && x > 0 && x < 100 ? (int)x : 0;   // turn_number: the roundabout's exit
         g_nav.has_angle = pb_int(b, len, 6, &x);
         if (g_nav.has_angle)
             g_nav.exit_angle = x;
@@ -353,6 +381,29 @@ void nav_status(uint16_t id, const uint8_t* b, size_t len, void*)
     printf("[NAV] msg 0x%04X status=%d type=%d angle=%lld dist=%lldm '%s' road='%s'\n", id, g_nav.status, g_nav.type,
            g_nav.has_angle ? g_nav.exit_angle : -1LL, g_nav.dist_m, g_nav.dist_text.c_str(), g_nav.road.c_str());
     nav_write();
+}
+
+// AASession navigation callback
+void nav_status(uint16_t id, const uint8_t* b, size_t len, void*)
+{
+    pthread_mutex_lock(&g_nav_mx);
+    nav_update(id, b, len);
+    pthread_mutex_unlock(&g_nav_mx);
+}
+
+// nbt_cluster shows the guidance only while nav.state is younger than 15 s, and the phone can say nothing for longer
+// while it guides (valinet/nbt-aacp discussion 38, car: 15 to 56 s; the arrow and texts went off and came back with its
+// next message): written again every 5 s while it guides. Called from the main loop
+void nav_keep(long long now)
+{
+    static long long next = 0;
+    if (now < next)
+        return;
+    next = now + 5000;
+    pthread_mutex_lock(&g_nav_mx);
+    if (g_nav.status == 1 || g_nav.status == 3)
+        nav_write();
+    pthread_mutex_unlock(&g_nav_mx);
 }
 
 } // namespace
@@ -1054,6 +1105,8 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
             session.postVideoFocus(true);
             printf("AA_FOCUS projection given back to the phone\n");
         }
+        if (c.live)
+            nav_keep(now_ms());
         if (!bye_until && c.live && now_ms() >= next_night_check) {
             next_night_check = now_ms() + 1000;
             const int n = car_night();

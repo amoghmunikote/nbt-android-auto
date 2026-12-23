@@ -933,15 +933,16 @@ int gvKind(int type, unsigned out, int phase, long long t, long long& since) {
 int gvBar(long long dist) { return (int)(255 * dist / gv::kMainM); }
 // a near view of the manoeuvre (its big symbol or its picture) on a 6WB or its HUD, as BMW's controller splits it
 // (gv::guidingArrow): the guiding icon into kDraw, the guiding arrow into kGvArrow (none: hidden and emptied, 0x850935e),
-// each drawn while hidden (the HUD shows each polygon as it comes); the small symbol's strip emptied and hidden, as the
-// near views have none
+// each drawn while hidden (the HUD shows each polygon as it comes), the arrow first and both shown together: a
+// roundabout's ring stood without its way out for 0.23 s, in the HUD 0.27 (F10, 2026-12-23). near: the view before was a
+// near one too, hidden whole for the same reason. The small symbol's strip emptied and hidden, as the near views have none
 gv::Items gvNearItems(const gv::Display& d, int type, unsigned outDir, unsigned d3) {
     if (!d.ok) return gv::Items();
     if (g_6wa && !d.graphic && type == 13 && d.view % 1000 == 401)   // a plain turn: BMW's far view's turn arrow, made big
         return gv::bigTurn(g_gv[d.hud ? 1 : 0], d, outDir);
     return d.graphic ? gv::graphic(d) : gv::symbol(d, type, outDir, d3);
 }
-void gvNear(const gv::Display& d, int type, unsigned outDir, unsigned d3) {
+void gvNear(const gv::Display& d, int type, unsigned outDir, unsigned d3, bool near) {
     const gv::Items v = gvNearItems(d, type, outDir, d3);
     gv::Items icon, arrow;
     // a plain turn's big symbol is the far view's, made for one area: all of it the guiding icon's, in its order. Split
@@ -949,10 +950,11 @@ void gvNear(const gv::Display& d, int type, unsigned outDir, unsigned d3) {
     // stayed in the icon's area, the disc went to the arrow's), and a HUD draws a circle of the arrow's area white
     const bool turn = !d.graphic && type == 13;
     for (size_t i = 0; i < v.size(); ++i) (!turn && gv::guidingArrow(v[i], d.view) ? arrow : icon).push_back(v[i]);
-    visible(kDraw, false); gvDraw(kDraw, icon); visible(kDraw, true);
-    visible(kGvArrow, false);
-    if (arrow.empty()) clearInst(kGvArrow);
-    else { gvDraw(kGvArrow, arrow); visible(kGvArrow, true); }
+    if (near) { visible(kDraw, false); visible(kGvArrow, false); }
+    gvDraw(kGvArrow, arrow);
+    if (!near) visible(kDraw, false);
+    gvDraw(kDraw, icon); visible(kDraw, true);
+    if (!arrow.empty()) visible(kGvArrow, true);
     visible(kSymbol, false); clearInst(kSymbol);
 }
 // a 6WA pair's frame as the arrow pair's below (BMW's TF1_3): the items into the hidden buffer, swapped to it, the
@@ -2218,6 +2220,10 @@ int main(int argc, char** argv) {
             // (-1), and every manoeuvre where the head unit has no shape files (the distance and the street stay)
             const bool flag = g_6wa && big >= 39 && big <= 42 && g_gv[0].ok, unknown = big == -1;
             const int exitNumber = isRoundabout(big) && n.exitNo >= 1 && n.exitNo <= 19 ? n.exitNo : 0;
+            // a 6WB's roundabout whose exit is known by its number alone: BMW's symbol for it, a quarter turn per exit as at
+            // a roundabout of four roads; without 1 to 4 BMW's small ring, no way shown
+            const bool noWay = !g_6wa && isRoundabout(big) && !n.hasAngle && (n.exitNo < 1 || n.exitNo > 4);
+            if (!g_6wa && isRoundabout(big) && !n.hasAngle && !noWay) { n.hasAngle = true; n.angle = 90 * n.exitNo; }
             const long long ang = n.hasAngle ? n.angle : -999;
             const int where = speedWhere();
             if (where && n.status == 1 && n.screen && !demo && !liveDemo) readSpeed(n);   // only while the Waze reader guides
@@ -2225,7 +2231,7 @@ int main(int argc, char** argv) {
             int btype; unsigned bout;
             gv::fromAa(big, n.hasAngle, n.angle, btype, bout);
             const int ph = gv::phase(n.dist, btype == 3);
-            const int kind = !flag && !unknown && (g_gv[0].ok || g_gv[1].ok) ? gvKind(btype, bout, ph, t, arrivedAt) : gv::kFar;
+            const int kind = !flag && !unknown && !noWay && (g_gv[0].ok || g_gv[1].ok) ? gvKind(btype, bout, ph, t, arrivedAt) : gv::kFar;
             const unsigned d3 = gv::sideStreets(big, n.exits);
             if (kind != drawnKind) printf("%9.3f [cluster] BMW's view %d (phase %d, %lld m)\n", nowMs() / 1000.0, kind, ph, n.dist);
             // the distance as BMW's guidance writes it (ctext::bmwDistance) in the phone's measurement system: its units
@@ -2283,7 +2289,10 @@ int main(int argc, char** argv) {
                             // without it, its ring with the exit number in the middle (owner 2026-12-19)
                             const gv::Display& d = g_gvNear[0][kind];
                             const gv::Items w = gvNearItems(d, btype, bout, d3);
-                            const bool ringOnly = isRoundabout(big) && g_plain6wa;
+                            // Not when the roundabout comes with its way out and no number (Waze's picture of a ring
+                            // with its arrow, cp_alt_card.h's R<angle>): BMW's near view whole, its arrow through
+                            // the ring to that exit (owner 2026-12-23)
+                            const bool ringOnly = isRoundabout(big) && g_plain6wa && !(n.hasAngle && n.exitNo <= 0);
                             for (size_t i = 0; i < w.size(); ++i) {
                                 const bool arrowPart = gv::guidingArrow(w[i], d.view);
                                 if (ringOnly && arrowPart) continue;
@@ -2399,7 +2408,7 @@ int main(int argc, char** argv) {
                         printf("%9.3f [cluster] big arrow: type %d (%lld m), next: type %d '%s'\n", nowMs() / 1000.0, big, n.dist,
                                n.type2, n.road2.c_str());
                         OneTerminal cluster(false);
-                        if (kind != gv::kFar) gvNear(g_gvNear[0][kind], btype, bout, d3);
+                        if (kind != gv::kFar) gvNear(g_gvNear[0][kind], btype, bout, d3, drawnKind != gv::kFar);
                         else if (!unknown) {   // under BMW's arrow (show), drawn again after a near view or an unknown icon
                             if (drawn == -1 || drawnKind != gv::kFar) { visible(kGvArrow, false); clearInst(kGvArrow); gvDraw(kDraw, gvCompass(g_gv[0])); }
                             gvSymbol(g_gv[0], big, n.hasAngle, n.angle);
@@ -2413,7 +2422,7 @@ int main(int argc, char** argv) {
                     // and so the arrow appears whole (PCichowczyc, discussion 47, F11 6WB + HUD)
                     if (g_hudDev) {
                         OneTerminal hud(true);
-                        if (kind != gv::kFar) gvNear(g_gvNear[1][kind], btype, bout, d3);
+                        if (kind != gv::kFar) gvNear(g_gvNear[1][kind], btype, bout, d3, drawnKind != gv::kFar);
                         else {
                             if (drawnKind != gv::kFar) { visible(kGvArrow, false); clearInst(kGvArrow); }
                             visible(kDraw, false);
@@ -2430,11 +2439,10 @@ int main(int argc, char** argv) {
                     drawn = big; drawnAngle = ang; drawnExits = n.exits; drawnExit = exitNumber; drawnKind = kind;
                 }
                 // with BMW's shapes, the HUD's guiding step as BMW's controller sends it (behaviour doc 4: 0x850822a,
-                // 0x85020dc): 1 before PREPARE, 2 in PREPARE, 3 from MAIN, at each new manoeuvre or change of step
-                const int step = ph < 2 ? 1 : ph < 3 ? 2 : 3;
-                // the HUD has a distance and a unit field for step 1 and one for 2 / 3, each keeps its own text (its
-                // firmware, 0x80175668): both are sent again at a change of step
-                const bool stepped = g_hudDev && step != hudStep;
+                // 0x85020dc): 2 in PREPARE, 3 from MAIN, at each new manoeuvre or change of step. Not BMW's 1 before PREPARE:
+                // the HUD then puts the distance and its unit further right (x 62..179 for 0..130, its firmware,
+                // 0x80175668), under the small symbol (owner 2026-12-22: the arrow over the "km")
+                const int step = ph < 3 ? 2 : 3;
                 if (g_hudDev && (arrow || step != hudStep)) {
                     OneTerminal hud(true);
                     std::vector<uint8_t> b; put16(b, kArea); put16(b, kArea); b.push_back((uint8_t)step); send(0xC07, b);
@@ -2452,7 +2460,6 @@ int main(int argc, char** argv) {
                 }
                 // top line: street and distance of the current step (user 2026-11-08: the following step later)
                 const std::string road = streetOf(n.road);
-                std::string street = ctext::street(road);   // coding, text and end (cluster_text.hpp)
                 std::string dist = d.number;
                 if (dist.size() > 5) dist = dist.substr(0, 5);
                 // road shield (A = blue, B = yellow) in both RoadIcon areas when the step's road carries a number
@@ -2468,17 +2475,25 @@ int main(int argc, char** argv) {
                     g_outHud = hud;
                 }
                 if (g_hudBitmaps) { OneTerminal hud(true); topPicture("hud", shownHudShield, sh, hl, ha, g_hudIconW, g_hudIconH); }
-                if (!sh.empty()) street = ctext::street(withoutShield(road, sh));
+                // one street for the cluster and its HUD, as wide as the cluster takes it (the HUD's field takes as much), sent to
+                // both at once. BMW's HUD keeps the last manoeuvre's in guiding step 1 (0x850a63d); ours did so until
+                // 2026-12-22: another street than the cluster's for the whole way to a far turn (owner: "a major issue")
+                const bool picture = !sh.empty() || limit > 0 || alert || (g_hudBitmaps && (hl > 0 || ha));
+                const std::string name = sh.empty() ? road : withoutShield(road, sh);
+                std::vector<unsigned> words = ctext::fitStreet(ctext::codePoints(name), picture ? ctext::k6wbStreetPxPicture
+                                                                                                : ctext::k6wbStreetPx, ctext::px6wb);
+                const std::string street = ctext::coded(words);
                 if (street != shownStreet) { OneTerminal cluster(false); streetText(kStreet, street); shownStreet = street; }
-                if (g_hudDev) {   // the HUD's street in its layout 3: 24 characters, as PCichowczyc drove it; the road's
-                    // number stays in it while the HUD gets no road sign picture
-                    const std::string hs = ctext::coded(ctext::fitStreet(
-                        ctext::codePoints(sh.empty() || !g_hudBitmaps ? road : withoutShield(road, sh)), 24));
-                    // BMW's HUD keeps its street in guiding step 1 (0x850a63d)
-                    if (hs != shownHudStreet && hudStep != 1) { OneTerminal hud(true); streetText(kStreet, hs); shownHudStreet = hs; }
+                if (g_hudDev) {
+                    if (name != road && !g_hudBitmaps) {   // the road's number in words while the HUD gets no road sign picture
+                        const std::string number = words.empty() ? sh : sh + " ";
+                        words.insert(words.begin(), number.begin(), number.end());
+                    }
+                    const std::string hs = ctext::coded(words);
+                    if (hs != shownHudStreet) { OneTerminal hud(true); streetText(kStreet, hs); shownHudStreet = hs; }
                 }
-                if (dist != shownDist || stepped) { distText(kDist, dist, shownDist, false); shownDist = dist; }
-                if (d.unit != shownUnit || stepped) { distText(kUnit, d.unit, shownUnit, false); shownUnit = d.unit; }
+                if (dist != shownDist) { distText(kDist, dist, shownDist, false); shownDist = dist; }
+                if (d.unit != shownUnit) { distText(kUnit, d.unit, shownUnit, false); shownUnit = d.unit; }
                 // distance bar: BMW's (gvBar) from MAIN, sent at each change of its value, hidden before MAIN (BMW's
                 // controller hides it at a new manoeuvre; nav.state names none, and the same turn twice in a row is one);
                 // not for a destination (its view, RDA, has no bar)
