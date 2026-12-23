@@ -1,0 +1,399 @@
+// nbt_decoder's shared types, state and functions, as its .c files use them.
+#ifndef DECODER_H
+#define DECODER_H
+
+/* nbt_decoder: the phone's picture through the car's own video path.
+ *
+ * The phone's H.264 (Annex B, from native_service's FIFO) is decoded on the CPU with FFmpeg 2.8 (H.264 only, with its
+ * SIMD assembly, scripts/ffmpeg_qnx.py) and handed to libnmsdk's INvVideo, which converts every picture into its own
+ * NV24 surfaces and composites the stream into iDrive's EARLYVIDEO layer; libwal_nvidia places, raises and shows it.
+ *
+ *   nbt_decoder --input FIFO [--ready FILE] [--size WxH] [--fps 30|60]
+ *   nbt_decoder --bench FILE         decode only, as fast as possible, and print the rate (no display needed)
+ *
+ *   --input  Annex B stream; one writer per Android Auto session, the program stays for the next one
+ *   --ready  created whenever the program waits for a writer (native_service starts the session after it)
+ *   --size   window size on the display (default 1280x480; split screen 800x480)
+ *   --fps    stream rate given to the car (default 30): picture timestamps and how long the car holds each picture
+ *   --rows   show only the top N rows of the phone's picture (1280x720 canvas with the interface in its top 480 rows:
+ *            --rows 480 shows them 1:1 on the 1280x480 display)
+ *   --hw     decode with the car's own hardware H.264 decoder (test): FFmpeg only parses (hwaccel
+ *            h264_vdpau), libnmsdk's VideoDecode decodes into the car's surfaces, VideoRenderFrame shows them without
+ *            any copy on the CPU (nbt_hwdec.h). If the car refuses the decoder at the start, the CPU path takes over;
+ *            if hardware decoding keeps failing later, the program writes decoder.hwfail into the current folder and
+ *            ends (native_service then starts the next session without --hw)
+ * Files: decoder.stale in the current folder (ms without a new picture before the window is hidden, default 5000,
+ *   0 = never); in /var/opt/hmi/data/rw/NbtWiredAutoRT: decoder.timeout (NV_NMSDK_TASK_TIMEOUT_MS, default 3000),
+ *   decoder.repeat (ms without a new picture before the last one is handed to the car again, default 50, 0 = never).
+ *
+ * Threads
+ *   main, inside NvKdLaunch: reads the FIFO, cuts it into access units, decodes, writes the picture as NV12 into a
+ *     three-picture mailbox (the newest picture replaces one not yet taken); runs the window policy every <= 20 ms
+ *   display: takes the newest picture and, while the window is shown, uploads it (VideoFrame) and presents it
+ *     (VideoRenderFrame); with nothing new for decoder.repeat ms, the last picture again (the car fades the window out
+ *     when no picture comes for a short while: still screens such as YouTube Music flickered)
+ * Window policy: shown while the Android Auto page is in front (no /fs/ram3/nbt-aa-hidden), the session runs
+ *   (/fs/ram3/nbt-aa-state says state=running and is at most 5 s old; a stop counts after 1.5 s) and pictures keep
+ *   coming (decoder.stale). Hiding waits 400 ms (short page changes do not blink); the window is set again every 2 s.
+ *   Nothing is shown before the session's first picture.
+ *
+ * The car's interface, as libnmsdk.so (2014) exports it (CNvVideoBase with full C++ signatures):
+ *   INvVideo::GetNvVideo() -> object; virtual methods 0 Init, 2 VideoOpen(void** h, ICallback*, INvAvSync*,
+ *   CConfDecoder*), 4 VideoConfigure(h, const CConfVideo&), 5 VideoFrame(h, EVideoFormat, const uint8_t** planes,
+ *   uint32_t* pitches, int64_t pts, EPictureFormat, void*), 12/13 SetVideoSource/SetVideoDestination(h, const CRect&),
+ *   14 VideoBufferCreate(void** b, w, h, float, bool), 16 VideoRenderFrame(buffer, h, CVideoRenderFrameParams*),
+ *   17 VideoStreamCreate(h, void** buffers, n); 3 VideoClose(h), 15 VideoBufferDestroy(b), 20 VideoStreamDestroy(h).
+ *   All calls are queued to the library's worker thread and wait for it
+ *   (NV_NMSDK_TASK_TIMEOUT_MS).
+ *   - CConfVideo (OnVideoConfigure): width, height, two floats (the second the frame rate: below 32 each picture is
+ *     held for two display refreshes, so 30 caps the stream at 30 pictures/s), decoder type in word 5 (0 none:
+ *     pictures come with VideoFrame), a 64-bit value in words 9-10, surface count (1-20) in word 11, stream id in
+ *     word 12 (stream property 0x1789 of kdCreateStreamNV)
+ *   - VideoFrame: EVideoFormat 1 = NV12 (2/3 YV12, 4/5 packed 4:2:2); the library takes a free NV24 surface (it
+ *     waits for one, and surfaces come back only once the window is composited) and converts into it on the CPU
+ *   - VideoRenderFrame params: word 0 picture structure (3 = frame), surface 0 = the one VideoFrame just filled
+ *   - window layers (libwal_nvidia LayerId): 1024 EARLYVIDEO, 1052 VIDEO; the stream with id -28 lands in EARLYVIDEO
+ *     (1052 - 28), which iDrive leaves alone while Android Auto is in front (seen in the car)
+ * The program ends with _exit(): returning through NvKdLaunch crashed in the libraries' cleanup (seen in the car).
+ */
+#include "../common/nbt_paths.h"
+#include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/select.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "libavcodec/avcodec.h"
+#include "libavcodec/vdpau.h"
+#include "libavutil/cpu.h"
+#include "libavutil/pixdesc.h"
+#include "nbt_hwdec.h"
+#include "nbt_panel_font.h"
+#include "nbt_picture_stale.h"
+
+#define RT_DIR NBT_RT_DIR
+#define HIDDEN_FILE NBT_RAM_HIDDEN
+#define STATE_FILE NBT_RAM_STATE
+/* written by the HMI plugin: gear (2 = reverse) and parking assistant (1 = on screen) */
+#define GEAR_FILE NBT_RAM_GEAR
+#define PDC_FILE NBT_RAM_PDC
+#define GEAR_REVERSE 2
+#define PDC_ON 1
+#define LAYER_VIDEO 1052
+#define STREAM_ID (-28)   /* -> layer 1024, EARLYVIDEO */
+
+/* ---- the car's interfaces ---- */
+
+struct conf_video {   /* INvVideo::CConfVideo, 13 words */
+    uint32_t width, height;
+    float aspect, fps;
+    uint32_t word4, decoder, word6, word7, word8, value_lo, value_hi, surfaces;
+    int32_t stream_id;
+};
+struct rect {
+    uint32_t left, top, right, bottom;
+};
+
+typedef int (*nv_init_fn)(void*);
+typedef int (*nv_open_fn)(void*, void**, void*, void*, void*);
+typedef int (*nv_configure_fn)(void*, void*, const struct conf_video*);
+typedef int (*nv_frame_fn)(void*, void*, int, const uint8_t* const*, const uint32_t*, int64_t, int, void*);
+typedef int (*nv_rect_fn)(void*, void*, const struct rect*);
+typedef int (*nv_buffer_fn)(void*, void**, uint32_t, uint32_t, float, int);
+typedef int (*nv_render_fn)(void*, void*, void*, uint8_t*);
+typedef int (*nv_stream_fn)(void*, void*, void**, uint32_t);
+typedef int (*nv_handle_fn)(void*, void*);   /* VideoClose(h), VideoBufferDestroy(b), VideoStreamDestroy(h) */
+/* VideoDecode(h, CBitStreamList* ({data, size} pairs), count, pts, bool, nvh264bspPictureDecode*, reference table
+ * (8 bytes per row, the surface first), rows, surface in/out: -1 = take a free one and keep it, else decode into it) */
+typedef int (*nv_decode_fn)(void*, void*, const void*, uint32_t, int64_t, int, void*, void**, uint32_t, void**);
+typedef void* (*wal_create_fn)(void);
+typedef void (*wal_place_fn)(void*, unsigned long, unsigned long, unsigned long, unsigned long, unsigned long);
+typedef void (*wal_order_fn)(void*, const void*, unsigned long);
+typedef void (*wal_visible_fn)(void*, unsigned long, int);
+enum { NV_INIT = 0, NV_OPEN = 2, NV_CLOSE = 3, NV_CONFIGURE = 4, NV_FRAME = 5, NV_DECODE = 6, NV_SOURCE = 12,
+       NV_DEST = 13, NV_BUFFER = 14, NV_BUFFER_DESTROY = 15, NV_RENDER = 16, NV_STREAM = 17, NV_STREAM_DESTROY = 20 };
+enum { FORMAT_NV12 = 1, PICTURE_FRAME = 3, BUFFERS = 3, SURFACES = 4 };
+/* hardware decoding: CConfVideo decoder type 3 = H.264 (NVVADecoderCreate with 16 reference frames), the library's
+ * most surfaces (1-20); our handles 1..HW_HANDLES stand for them in FFmpeg's VDPAU frames */
+enum { DECODER_H264 = 3, HW_HANDLES = 20, HW_GIVE_UP = 10 };
+void* nv_method(void* obj, int index);
+int callback_nothing(void);
+extern void* g_callback_methods[32];
+struct g_callback_t { void** methods; };
+extern struct g_callback_t g_callback;
+
+/* ---- state ---- */
+
+struct g_opt_t {
+    const char* input;
+    const char* ready;
+    int width, height, fps, bench;
+    long stale_ms, repeat_ms;
+    int rows;   /* 0 = the whole picture */
+    int hw;     /* --hw */
+    int hwscale; /* --hw-scale: hardware decoding with --rows into stream buffers of the whole coded height (scaled twice) */
+};
+extern struct g_opt_t g_opt;
+int shown_rows(int height);
+extern volatile sig_atomic_t g_quit;
+
+struct g_car_t {
+    void* lib;   /* libnmsdk.so */
+    void* nv;
+    void* stream;
+    void* buffers[BUFFERS];
+    int w, h, buf_w, out_h, ready;
+    void* wal;
+    wal_place_fn place;
+    wal_order_fn order;
+    wal_visible_fn visible;
+    unsigned long window;
+};
+extern struct g_car_t g_car;
+
+/* three NV12 pictures: one being written, the newest finished one, one being shown; with --hw the decoded surface
+ * instead (the frame is held so FFmpeg does not decode into its surface while it may still be shown) */
+struct picture {
+    uint8_t* y;
+    uint8_t* uv;
+    AVFrame* hw;
+    void* surface;
+    unsigned long number;
+};
+struct g_box_t {
+    struct picture pic[3];
+    int writing, newest, showing, fresh;
+    int pause_req, paused, clear_have;
+    pthread_mutex_t lock;
+    pthread_cond_t posted;
+    pthread_cond_t state;
+};
+extern struct g_box_t g_box;
+extern clockid_t g_wait_clock;
+
+struct g_win_t {
+    volatile int shown;   /* -1 not set yet */
+    long long refresh_at, hide_from, last_picture, state_read, stopped_since;
+    long long away_at;   /* the last moment our page was not on the screen (nbt_picture_stale.h) */
+    int running, stale_said;
+};
+extern struct g_win_t g_win;
+
+/* statistics per interval (the display thread's part under g_box.lock), logged every 5 s: received = access units
+ * from the FIFO (pictures the phone sent), decoded = pictures the decoder returned (counted when the call, VideoDecode
+ * with --hw included, has come back), shown = new pictures the car took (VideoFrame / VideoRenderFrame succeeded),
+ * repeated = the last picture again, replaced = decoded but never shown (a newer one came first) */
+struct g_stat_t {
+    long long since;
+    unsigned long received, decoded, errors, replaced, shown, hidden, repeated, present_errors;
+    long long decode_us, decode_max, upload_us, upload_max;
+    unsigned long total;
+};
+extern struct g_stat_t g_stat;
+extern unsigned long g_fps_shown;
+extern int g_fps_w, g_fps_h;
+extern AVCodecContext* g_dec;
+extern AVFrame* g_frame;
+
+struct g_hw_t {
+    int active;                       /* this stream is decoded by the car */
+    int failed;                       /* not for this program any more: the CPU path */
+    int reconf_first;                 /* log the first picture decoded after an in-place stream reconfigure */
+    AVVDPAUContext* ctx;
+    void* surf[HW_HANDLES + 1];       /* the car's surface for each handle, 0 = none yet */
+    void* table[2 * (HW_HANDLES + 1)];/* reference table for VideoDecode: row = handle */
+    int in_use[HW_HANDLES + 1];
+    uint8_t token[HW_HANDLES + 1];
+    uint8_t bsp[BSP_SIZE];
+    unsigned long pictures, errors, in_a_row;
+    int64_t pts;
+};
+extern struct g_hw_t g_hw;
+long long now_us(void);
+long long now_ms(void);
+void say(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+void say(const char* fmt, ...);
+long read_number(const char* path, long fallback);
+void on_signal(int sig);
+int car_open(void);
+void panel_open(void);
+void panel_reset_for_reconfigure(void);
+void sub_mixer(int w, int h, int buf_w, int out_h);
+void vol_prepare(void);
+void vol_clear(void);
+void display_pause(void);
+void display_resume(void);
+int car_stream_with(int w, int h, uint32_t decoder, uint32_t surfaces, const struct rect* source, const struct rect* destination, int out_h);
+int car_stream(int w, int h);
+void window_set(int show);
+extern volatile int g_sub_live, g_sub_failed;
+extern pthread_t g_display;
+extern int g_display_started;
+void car_close(void);
+void car_present(const struct picture* p, int repeat);
+
+/* ---- the overlays ----
+ * The volume popup and the frame rate box, drawn over Android Auto as libnmsdk's subpicture. */
+/* the overlay font (scripts/gen_panel_font.py) */
+int panel_glyph(unsigned char c);
+
+/* libnmsdk's subpicture: our own stream's video mixer blends it into every picture in VideoRenderFrame, in our
+ * process's GPU channel. Traced in libnmsdk.so (2014):
+ *   - SubPictureConfigure (method 21, {width, height}): an NVVA output surface of that size for the stream
+ *   - SubPicturePalette (22): 16 entries of Y, Cr, Cb bytes, converted to RGB with alpha 255
+ *   - SubPictureFrame (23, h, format (unused), bits, start, end, 0): NVVAOutputSurfacePutBitsIndexed of the whole
+ *     surface, one byte per pixel, alpha in the high 4 bits and the palette index in the low 4, pitch = width; sets
+ *     the stream's subpicture flag. VideoRenderFrame adds the surface as a layer over the whole picture while
+ *     start <= the stream's time <= end
+ *   - SubPictureAbort (24) clears the flag
+ *   - the stream's mixer is created without room for a layer: see sub_mixer, which replaces it
+ * The subpicture is as large as the stream's buffers, with the overlays in it and the rest transparent; uploaded only
+ * when it changed. No overlays if the buffers are not the window's size (they would be scaled). */
+typedef int (*nv_sub_configure_fn)(void*, void*, const uint32_t*);   /* 21 SubPictureConfigure(h, {width, height}) */
+typedef int (*nv_sub_palette_fn)(void*, void*, const uint8_t*);      /* 22 SubPicturePalette(h, 16 x {Y, Cr, Cb}) */
+typedef int (*nv_sub_frame_fn)(void*, void*, int, const uint8_t*, uint64_t, uint64_t, void*);   /* 23 SubPictureFrame */
+typedef int (*nv_sub_abort_fn)(void*, void*);                        /* 24 SubPictureAbort(h) */
+enum { NV_SUB_CONFIGURE = 21, NV_SUB_PALETTE = 22, NV_SUB_FRAME = 23, NV_SUB_ABORT = 24 };
+/* libnmsdk (2014) stream object: the subpicture's NVVA output surface (OnSubPictureConfigure) and the flag that puts
+ * it into VideoRenderFrame's mixer (set by OnSubPictureFrame, cleared by OnSubPictureAbort); read for the log only */
+enum { SUB_SURFACE_AT = 0x114, SUB_FLAG_AT = 0x1a8 };
+/* The subpicture's palette (16 entries, one for everything in it): 0 = black (transparent pixels are byte 0, alpha 0),
+ * 10..15 = the overlays' colours. */
+enum { VOL_DARK = 10, VOL_LIGHT, VOL_EDGE, VOL_TRACK, VOL_CREAM, VOL_PALE };
+extern const unsigned char g_vol_rgb[6][3];
+
+struct g_sub_t {
+    void* stream;   /* the stream the subpicture belongs to */
+    int fw, fh;     /* its size: the stream's buffers */
+    uint8_t* frame;   /* fw x fh, one byte per pixel (alpha << 4 | index), 0 = transparent */
+    int vol_in;   /* the volume popup is in the frame */
+    int fps_in;   /* the frame rate overlay is in the frame */
+    int live;     /* the frame is in the mixer (uploaded, not aborted) */
+    int upload;   /* the frame changed */
+    int ok;       /* this stream can have overlays */
+    long long poll_at;   /* when the settings are read next */
+};
+extern struct g_sub_t g_sub;
+
+/* the volume popup's state (vol_policy) */
+struct g_vol_t {
+    long seq;          /* the last line's number; -1 = none read yet (the first is only the starting point) */
+    int level, max, muted, type;
+    int fade;          /* the bar's phase: 0 hidden, 1 sliding in, 2 shown, 3 sliding out */
+    long long until;   /* when the phase began (monotonic ms) */
+    int drawn_x, drawn_y, drawn_w, drawn_h;   /* the bar's last rectangle in g_sub.frame, to erase it */
+    int last_alpha;    /* the 4-bit alpha scale it was last put with (0..15) */
+    int disp_fill;     /* the fill shown, eased towards the level (pixels x16) */
+    long long read_at; /* the file is read at most every VOL_POLL_MS */
+    int off;           /* decoder.novolume */
+    unsigned shown;    /* how many times, for the log */
+};
+extern struct g_vol_t g_vol;
+
+/* the frame rate overlay's state (fps_policy) */
+enum { FPS_W = 232, FPS_H = 34, FPS_X = 12, FPS_Y = 12, FPS_RADIUS = 8 };
+struct g_fps_t {
+    int on;               /* decoder.showfps */
+    int value;            /* the number in the frame, -1 none */
+    int w, h;             /* the resolution in the frame */
+    unsigned long last;   /* g_fps_shown at the last second */
+    long long at;
+};
+extern struct g_fps_t g_fps;
+
+/* ---- where the overlays go (not car-tested) ----
+ * Android Auto's dock, the phone's navigation bar, runs down the driver's side of the picture
+ * (/fs/ram3/nbt-aa-drive-side, written by native_service: "left" or "right"; none = left). Every overlay drawn into
+ * the subpicture (the volume popup, the frame rate box) stays clear of it:
+ *   the volume popup centred as before, pushed past the bar only if it would reach it; the frame rate box in the top
+ *     corner, past the bar's width when the bar is on its side
+ * CAR-INPUT(aa-navbar-width): the bar's width is provisional, a little wider than it looks to be, so the overlays
+ * rather keep away too far; decoder.aabar (pixels, in the package) overrides it while it is measured. All of it is
+ * read once a second (settings_poll) and applies at once: what is in the picture moves. */
+enum { AA_NAVBAR_W = 110 };
+struct g_lay_t {
+    int right;   /* the bar is on the right (right-hand drive) */
+    int bar;     /* its width now (Android Auto's) */
+};
+extern struct g_lay_t g_lay;
+
+/* The stream's video mixer, as libnmsdk's OnVideoConfigure creates it: NVVAVideoMixerCreate(device, 0, width,
+ * height, 0, 0), the last argument the most layers over the video (min(n, 4), mixer byte 0x6c), and
+ * NVVAVideoMixerRender fails when given more layers than that (car: every picture failed with the
+ * subpicture on, "ERROR: NVVAVideoMixerRender failed"). So right after VideoConfigure (nothing else is running in the
+ * library then: the worker thread is idle, no buffers, no stream, no picture yet) the same mixer with 1 layer replaces
+ * it: created with the same arguments, put where the stream keeps it (CVideo + 0x60, which VideoRenderFrame and
+ * CVideo::Destroy use), the old one destroyed. Its per-layer arrays are sized at creation ((2 x layers + 3) entries),
+ * so the old mixer's limit cannot simply be raised in place. Only when the overlays can be shown at all. */
+enum { NV_DEVICE_AT = 0x1e0, CVIDEO_MIXER_AT = 0x60 };
+typedef void* (*nvva_mixer_create_fn)(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+typedef void (*nvva_destroy_fn)(void*);
+void sub_mixer(int w, int h, int buf_w, int out_h);
+void panel_reset_for_reconfigure(void);
+void panel_open(void);
+void sub_put(int x, int y, int w, int h, const uint8_t* src);
+void sub_commit(void);
+
+/* ---- the volume bar ----
+ * iDrive's own volume popup is behind Android Auto's picture, so ours is drawn into it: a 376 x 48 pill at the top, centred
+ * beside Android Auto's bar (vol_x, g_lay), with an icon by the kind of sound, a bar and the percent. It slides down and
+ * fades in, stays PILL_SHOW_MS after the last change and slides back up.
+ * The level comes from /fs/ram3/nbt-aa-volume, one line "<number> <level> <maximum> <muted 0/1> <type>", written by
+ * nbt_knob from the audio master's volume status (MOST 20/00 C08) on every step (the number counts up, so the same
+ * level again, at the maximum, shows the bar too). Type 1 = entertainment (speaker), 2 = telephone call (handset; the
+ * keys during a call, car test), others a microphone.
+ * By hand: echo "1 12 40 0 1" > /fs/ram3/nbt-aa-volume
+ * The first line read is only the starting point. Shown only while the phone picture's window is shown (otherwise
+ * iDrive's own popup is on screen). decoder.novolume (file in the package): never shown. */
+#define VOL_FILE NBT_RAM_VOLUME
+enum { VOL_POLL_MS = 50 };
+enum { PILL_W = 376, PILL_H = 48, PILL_RADIUS = 24, PILL_ALPHA = 13 };
+enum { PILL_SHOW_MS = 1800, PILL_IN_MS = 180, PILL_OUT_MS = 220 };
+enum { PILL_Y_TARGET = 14, PILL_Y_START = -24, PILL_Y_END = -18 };
+enum { PILL_ICON_X = 20, PILL_ICON_W = 24, PILL_ICON_H = 24 };
+enum { PILL_BAR_X = 56, PILL_BAR_W = 228, PILL_BAR_H = 10, PILL_BAR_Y = (PILL_H - PILL_BAR_H) / 2, PILL_BAR_R = 5 };
+enum { PILL_TEXT_RIGHT = PILL_W - 18, PILL_TEXT_TOP = (PILL_H - PANEL_FONT_HEIGHT) / 2 + 1 };
+extern uint8_t g_vol_px[PILL_W * PILL_H];
+int vol_x(void);
+int vol_y(void);
+void vol_policy(long long now);
+extern uint8_t g_fps_px[FPS_W * FPS_H];
+int fps_x(void);
+int fps_y(void);
+void fps_policy(long long now);
+void panel_policy(void);
+void display_pause(void);
+void display_resume(void);
+void post_picture(int w, int h);
+void window_policy(void);
+void stats_maybe(void);
+VdpStatus hw_render(VdpDecoder decoder, VdpVideoSurface target, VdpPictureInfo const* info, uint32_t count, VdpBitstreamBuffer const* buffers);
+int hw_get_buffer(AVCodecContext* avctx, AVFrame* frame, int flags);
+
+/* Reconfigure the already-open hardware INvVideo stream in-place for a new coded resolution (e.g. Android Auto 1280x480
+ * <-> Android Auto 1280x720) without touching the KD/WAL stream or its RGB output buffers.
+ * Verified in libnmsdk.so (2014): CNvVideoKDWM::OnVideoConfigure calls CVideo::Destroy() when already configured,
+ * cleanly freeing the old NVVADecoder, mixer, 20 NV24 surfaces and subpicture surface while leaving the KD stream
+ * (CVideo + 0x130), buffer map (+0x140), m_streamCreated (+0x158) and output buffers intact. OnVideoConfigure resets
+ * the 8-bit KD frame sequence counter at CVideo + 0x15c (used by OnVideoRenderFrame's _NVVAOffsetAcquireRelease), so
+ * we preserve it around VideoConfigure to avoid "buffer increment mismatch" in nvkdserver. */
+enum { CVIDEO_SEQ_AT = 0x15c };
+enum AVPixelFormat hw_get_format(AVCodecContext* avctx, const enum AVPixelFormat* formats);
+void decoder_reset(void);
+void decode(uint8_t* data, size_t size);
+
+/* ---- Annex B -> access units ---- */
+
+enum { INPUT_SIZE = 1 << 20, AU_SIZE = 1 << 20 };
+int read_session(int fd);
+#endif
