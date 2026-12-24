@@ -216,7 +216,7 @@ T = {
     'uninstall': 'Uninstall',
     'logs': 'Save diagnostic logs',
     'reboot': 'Reboot head unit',
-    'intro': 'Connect the laptop to the car via Ethernet (ENET), and turn the ignition on.',
+    'intro': 'Connect the laptop to the car via Ethernet (ENET) and turn the ignition on.',
     'confirm_uninstall': 'Really remove Android Auto from the NBT?',
     'confirm_reboot': 'Really reboot the head unit?',
     'done_install': ('Done. Now restart iDrive (the "Reboot head unit" button, or hold the power button for about '
