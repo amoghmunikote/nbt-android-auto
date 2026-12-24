@@ -136,8 +136,8 @@ ENGLISH = {
     # About (Settings, user 2026-12-06; 145..148 the user's words, 2026-12-07)
     144: 'About',
     145: 'NBT Android Auto, Android Auto for BMW NBT',
-    146: '\u00a9 2026 Valentin Radu and contributors.',
-    147: 'https://github.com/valinet/nbt-aacp',
+    146: '\u00a9 2026 Amogh Munikote and contributors.',
+    147: 'https://github.com/valinet/nbt-android-auto',
     148: 'Free software under the GNU GPL v3.',
     150: 'Reboot and use slot A',
     151: 'Reboot and use slot B',
