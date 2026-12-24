@@ -96,7 +96,7 @@ matter). In coding tools the unit shows as **HU_NBT**.
 
 ### Steps
 
-1. **Build the installer** from this repository (see [Building](#building)).
+1. **Download the installer** from this repository's **Releases** page, or [build it yourself](#building).
 2. **Connect** the laptop with the ENET cable and turn the ignition on.
 3. **Run** `NBT-Android-Auto-Installer.exe` and fill in:
 
@@ -112,7 +112,7 @@ matter). In coding tools the unit shows as **HU_NBT**.
 5. Click **Reboot head unit**.
 6. **Plug in the phone**, unlock it and accept Android Auto's prompts.
 
-**Update:** build the new version and install it the same way. Settings are kept.
+**Update:** run the new version's installer the same way. Settings are kept.
 **Remove:** click **Uninstall**, then restart the head unit.
 
 More about slots, what is written to the head unit and the command line: [installer/README.md](installer/README.md).
