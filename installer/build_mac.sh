@@ -8,5 +8,5 @@ test -f payload/manifest.json || { echo 'payload missing: run make_payload.py on
 python3 -m venv ../build/installer-venv-mac
 ../build/installer-venv-mac/bin/python -m pip install -q pyinstaller "paramiko>=3.4,<4"
 ../build/installer-venv-mac/bin/python -m PyInstaller --noconfirm --clean --windowed --name NBT-Android-Auto-Installer \
-  --add-data "$PWD/payload:payload" --distpath dist --workpath build --specpath build "$PWD/nbt_aa_installer.py"
+  --add-data "$PWD/payload:payload" --add-data "$PWD/icon.png:." --distpath dist --workpath build --specpath build "$PWD/nbt_aa_installer.py"
 ls -ld dist/NBT-Android-Auto-Installer.app

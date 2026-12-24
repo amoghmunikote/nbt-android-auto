@@ -13,7 +13,7 @@ What it changes on the head unit (and nothing else):
   /var/opt/hmi/data/rw/Plugins/NbtWiredAuto/  the loader libNbtWiredAuto.so and the manifest: iDrive loads the
                                                 loader, which loads the plugin of a slot (src/hmi/aa_loader.c)
 Slots (user 2026-12-06): an install goes into one slot, by default the one not running, so the running version stays
-as the fallback; --slot a|b (or the window's Slot field) chooses. The slot's "unproven" mark is set first, then the
+as the fallback; --slot a|b (or Slot under the window's Advanced options) chooses. The slot's "unproven" mark is set first, then the
 files are written, then the mark is removed and the slot file names the slot: the loader never starts a half-written
 slot. A complete version is not checked further: one that crashes iDrive is loaded again each start. Every file is
 written as
@@ -33,13 +33,11 @@ import hashlib
 import json
 import os
 import posixpath
-import queue
 import re
 import shlex
 import socket
 import struct
 import sys
-import threading
 import time
 import zipfile
 from pathlib import Path
@@ -226,7 +224,6 @@ T = {
     'done_install': ('Done. Now restart iDrive (the "Reboot head unit" button, or hold the power button for about '
                      '30 s). Then: MENU > Multimedia > Android Auto.'),
     'done_uninstall': 'Removed. Everything is gone after the next iDrive restart.',
-    'busy': 'Please wait ...',
     'rebooting': 'Rebooting the head unit (nbt_reset) ...',
     'reboot_no_bin': 'nbt_reset is not installed on the head unit yet, trying direct reset over ENET ...',
     'gateway_searching': 'Searching for the car\'s gateway (HSFZ) ...',
@@ -237,7 +234,6 @@ T = {
     'no_paramiko': 'The Python package "paramiko" is missing: pip install paramiko',
     'error': 'Error',
     'slot': 'Slot',
-    'slot_auto': 'the one not running (default)',
     'slot_target': 'Installing into slot %s (running now: %s)',
     'slot_none': 'none',
     'slot_done': 'Slot %s is complete and is used from the next start on.',
@@ -949,144 +945,8 @@ def run_cli(args):
 
 
 def run_gui(args):
-    import tkinter as tk
-    from tkinter import filedialog, messagebox, scrolledtext, ttk
-
-    root = tk.Tk()
-    root.title(APP_NAME)
-    root.minsize(640, 460)
-    frame = ttk.Frame(root, padding=12)
-    frame.pack(fill='both', expand=True)
-    ttk.Label(frame, text=tr('intro'), wraplength=600).grid(row=0, column=0, columnspan=4, sticky='w', pady=(0, 10))
-    fields = {}
-    for row, (key, default, show) in enumerate([('host', args.host, ''), ('port', str(args.port), ''),
-                                                 ('user', args.user, ''), ('password', '', '*')], start=1):
-        ttk.Label(frame, text=tr(key)).grid(row=row, column=0, sticky='w', pady=2)
-        var = tk.StringVar(value=default)
-        ttk.Entry(frame, textvariable=var, show=show, width=32).grid(row=row, column=1, sticky='w', pady=2)
-        fields[key] = var
-    # the slot to install into (2026-12-06): by default the one not running
-    slot_choices = [tr('slot_auto'), 'A', 'B']
-    ttk.Label(frame, text=tr('slot')).grid(row=5, column=0, sticky='w', pady=2)
-    fields['slot'] = tk.StringVar(value={'a': 'A', 'b': 'B'}.get(args.slot or '', slot_choices[0]))
-    ttk.Combobox(frame, textvariable=fields['slot'], values=slot_choices, state='readonly',
-                 width=30).grid(row=5, column=1, sticky='w', pady=2)
-    buttons = ttk.Frame(frame)
-    buttons.grid(row=6, column=0, columnspan=4, sticky='w', pady=10)
-    output = scrolledtext.ScrolledText(frame, height=16, state='disabled', font=('Courier', 9))
-    output.grid(row=7, column=0, columnspan=4, sticky='nsew')
-    frame.rowconfigure(7, weight=1)
-    frame.columnconfigure(3, weight=1)
-    messages = queue.Queue()
-    widgets = []
-
-    def log(text):
-        messages.put(str(text))
-
-    def pump():
-        while not messages.empty():
-            item = messages.get()
-            if item == '\0done':
-                for widget in widgets:
-                    widget.configure(state='normal')
-                continue
-            output.configure(state='normal')
-            output.insert('end', item + '\n')
-            output.see('end')
-            output.configure(state='disabled')
-        root.after(100, pump)
-
-    def start(action, extra=None):
-        if paramiko is None:
-            messagebox.showerror(tr('error'), tr('no_paramiko'))
-            return
-        try:
-            port = int(fields['port'].get())
-        except ValueError:
-            messagebox.showerror(tr('error'), 'Port?')
-            return
-        host, user, password = fields['host'].get().strip(), fields['user'].get().strip(), fields['password'].get()
-        slot = {'A': 'a', 'B': 'b'}.get(fields['slot'].get())
-        for widget in widgets:
-            widget.configure(state='disabled')
-        log('--- ' + time.strftime('%H:%M:%S') + ' ' + tr('busy'))
-
-        def work():
-            nbt = None
-            try:
-                nbt = Nbt(host, port, user, password=password or None, key_file=args.key, log=log)
-                if action == 'logs':
-                    save_logs(nbt, log, extra, args.root)
-                elif action == 'install':
-                    install(nbt, log, args.root, slot=slot)
-                else:
-                    uninstall(nbt, log, args.root)
-            except InstallError as exc:
-                log('%s: %s' % (tr('error'), exc))
-            except Exception as exc:  # unexpected: show it instead of dying silently
-                log('%s: %s: %s' % (tr('error'), type(exc).__name__, exc))
-            finally:
-                if nbt:
-                    nbt.close()
-                messages.put('\0done')
-
-        threading.Thread(target=work, daemon=True).start()
-
-    def do_uninstall():
-        if messagebox.askyesno(APP_NAME, tr('confirm_uninstall')):
-            start('uninstall')
-
-    def do_logs():
-        target = filedialog.asksaveasfilename(defaultextension='.zip',
-                                              initialfile='nbt-aa-logs-%s.zip' % time.strftime('%Y%m%d-%H%M%S'))
-        if target:
-            start('logs', target)
-
-    def do_reboot():
-        if not messagebox.askyesno(APP_NAME, tr('confirm_reboot')):
-            return
-        try:
-            port = int(fields['port'].get())
-        except ValueError:
-            messagebox.showerror(tr('error'), 'Port?')
-            return
-        host, user, password = fields['host'].get().strip(), fields['user'].get().strip(), fields['password'].get()
-        use_ssh = paramiko is not None and bool(password or args.key)
-        for widget in widgets:
-            widget.configure(state='disabled')
-        log('--- ' + time.strftime('%H:%M:%S') + ' ' + tr('busy'))
-
-        def work():
-            nbt = None
-            try:
-                if use_ssh:
-                    nbt = Nbt(host, port, user, password=password or None, key_file=args.key, log=log)
-                reboot(nbt, log, host=host)
-            except InstallError as exc:
-                log('%s: %s' % (tr('error'), exc))
-            except Exception as exc:
-                log('%s: %s: %s' % (tr('error'), type(exc).__name__, exc))
-            finally:
-                if nbt:
-                    nbt.close()
-                messages.put('\0done')
-
-        threading.Thread(target=work, daemon=True).start()
-
-    for column, (key, command) in enumerate([('install', lambda: start('install')), ('uninstall', do_uninstall),
-                                             ('logs', do_logs), ('reboot', do_reboot)]):
-        button = ttk.Button(buttons, text=tr(key), command=command)
-        button.grid(row=0, column=column, padx=(0, 8))
-        widgets.append(button)
-    try:
-        manifest = json.loads((payload_dir() / 'manifest.json').read_text(encoding='utf-8'))
-        log('Package: %s (%d files)' % (manifest.get('version', '?'), len(manifest['files'])))
-    except Exception as exc:
-        log('%s: payload: %s' % (tr('error'), exc))
-    if paramiko is None:
-        log(tr('no_paramiko'))
-    pump()
-    root.mainloop()
+    import installer_window      # needs tkinter; the command line works without it
+    installer_window.run(sys.modules[__name__], args)
 
 
 def main():

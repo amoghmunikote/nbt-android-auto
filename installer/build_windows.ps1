@@ -7,6 +7,7 @@ if (-not (Test-Path "$PSScriptRoot\payload\manifest.json")) { throw 'payload mis
 Push-Location $PSScriptRoot
 try {
     & $Python -m PyInstaller --noconfirm --clean --onefile --windowed --name NBT-Android-Auto-Installer `
+        --icon "$PSScriptRoot\icon.ico" --add-data "$PSScriptRoot\icon.png;." `
         --add-data "$PSScriptRoot\payload;payload" --distpath dist --workpath build --specpath build "$PSScriptRoot\nbt_aa_installer.py"
     if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed' }
     Get-Item dist\NBT-Android-Auto-Installer.exe | Select-Object Name, Length

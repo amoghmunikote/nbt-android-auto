@@ -102,12 +102,12 @@ matter). In coding tools the unit shows as **HU_NBT**.
    | Field | Value |
    |---|---|
    | NBT IP address | `169.254.199.99` (the usual address) |
-   | Port | `22`. If nothing answers there, the installer tries `31` |
-   | User | `root` |
    | Password | your head unit's root password |
-   | Slot | leave on *the one not running* |
 
-4. Click **Install / Update** and wait for **Done. Now restart iDrive**.
+   **Advanced options** (port, user, slot) can stay as they are: port `22`, or `31` if nothing answers there, user
+   `root`, and the slot that is not running.
+
+4. Click **Install / Update** and wait for **Installed**.
 5. Click **Reboot head unit**.
 6. **Plug in the phone**, unlock it and accept Android Auto's prompts.
 
