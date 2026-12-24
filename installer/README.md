@@ -3,7 +3,7 @@
 Installs Android Auto on an original BMW NBT (QNX, coded with REMOTE_HMI and TERMINALUI active).
 Afterwards Android Auto is in <kbd>MENU</kbd> → **Multimedia** → **Android Auto** (in place of BMW's Online Entertainment
 row). The installer only needs SSH access to the NBT: IP address and root password. The password
-is not stored anywhere. Its window is in German or English, following the computer's language.
+is not stored anywhere. Its window is in English.
 
 ## First: SSH access
 

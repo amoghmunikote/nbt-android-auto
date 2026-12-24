@@ -126,7 +126,7 @@
       <!-- textModel 759: the title of iDrive's option panel (Android Auto; without it the panel said "CD/DVD") -->
       <terminalUI action="726" id="13" textModel="759">
         <components>
-          <label id="41" model="761" text="                              Connect via USB"/>
+          <label id="41" model="761" text="                              Connect via USB."/>
           <!-- the session's stage (user 2026-12-07, English only, free text): in place of label 41 on two lines while a
                session is being set up (native_service and nbt_androidauto write /fs/ram3/nbt-aa-step); the
                second line stays empty otherwise (plugin) -->

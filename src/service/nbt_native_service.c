@@ -1092,7 +1092,7 @@ int main(int argc, char** argv)
             char* args[] = {"./nbt_androidauto", "--switch-aa", bus_text, device_text, 0};
             char id[16];
             report("connecting", session);
-            step("Android phone found: switching to Android Auto");
+            step("Android phone found: Switching to Android Auto");
             snprintf(id, sizeof(id), "%04x:%04x", found_v, found_p);
             setenv("NBT_PHONE_ID", id, 1);
             snprintf(bus_text, sizeof(bus_text), "%d", bus);
@@ -1124,7 +1124,7 @@ int main(int argc, char** argv)
         sess_bus = bus;
         sess_device = device;
         report("starting_decoder", session);
-        step("Android Auto: starting the picture decoder");
+        step("Android Auto: Starting hardware decoder...");
         if (found_aoa == AOA_PRODUCT_ACCESSORY_ADB)
             setenv("NBT_AOA_PRODUCT", "2d01", 1);
         else
@@ -1146,7 +1146,7 @@ int main(int argc, char** argv)
                 interface_dpi();
                 drive_side();
                 bluetooth_address();
-                step("Android Auto: connecting");   /* nbt_androidauto goes on (aa_video_capture.cpp, the core) */
+                step("Android Auto: Connecting...");   /* nbt_androidauto goes on (aa_video_capture.cpp, the core) */
                 capture = spawn(args, 0, capname);
             }
             report("running", session);

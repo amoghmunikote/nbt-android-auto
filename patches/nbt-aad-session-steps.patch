@@ -24,7 +24,7 @@ diff --git a/milestone-7/src/aa_session.cpp b/milestone-7/src/aa_session.cpp
  
      std::vector<uint8_t> encrypted_payload;
      if (cryptor_.encrypt(&plain_sdr[0], plain_sdr.size(), encrypted_payload)) {
-+        sessionStep("Android Auto: opening the channels");
++        sessionStep("Android Auto: Opening channels...");
          printf("[AASession] >>> Sent Google DHU ServiceDiscoveryResponse (%u bytes: All Channels, Audio, Video, Sensors, Input)!\n",
                 static_cast<unsigned int>(encrypted_payload.size()));
          return sendFrame(0x00, 0x0B, &encrypted_payload[0], encrypted_payload.size());
@@ -32,7 +32,7 @@ diff --git a/milestone-7/src/aa_session.cpp b/milestone-7/src/aa_session.cpp
      };
      aa_minor_ = req_minor;
  
-+    sessionStep("Android Auto: version exchange");
++    sessionStep("Android Auto: Version exchange");
      printf("[AASession] Sending VersionRequest (v1.%u%s)...\n", req_minor, req_minor == 6 ? "" : ", NBT_AA_MINOR");
      if (!sendFrame(0x00, 0x03, version_req, sizeof(version_req))) {
          printf("[AASession] Error: Failed to send VersionRequest.\n");
@@ -48,7 +48,7 @@ diff --git a/milestone-7/src/aa_session.cpp b/milestone-7/src/aa_session.cpp
  
                      if (cryptor_.isHandshakeComplete()) {
                          printf("[AASession] >>> TLS Handshake Complete! Sending AuthCompleteNotification...\n");
-+                        sessionStep("Android Auto: service discovery");
++                        sessionStep("Android Auto: Service discovery");
                          if (!sendAuthComplete()) break;
                          phase = Ready;
                          printf("[AASession] >>> Awaiting ServiceDiscoveryRequest from phone...\n");

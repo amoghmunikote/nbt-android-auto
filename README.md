@@ -187,7 +187,7 @@ Wireless Android Auto (over Wi-Fi) is not part of this project.
 | A phone plugged in while driving does not connect | Open **Android Auto** under **Multimedia**; only a phone that is there at startup connects by itself |
 | No Android Auto entry under Multimedia | Check the `REMOTE_HMI` and `TERMINAL_UI` coding, then restart the head unit |
 | The phone only charges | Use a data cable, unlock the phone, check that Android Auto is enabled on it |
-| "Reconnect the phone" | Unplug it for more than 10 seconds |
+| "Reconnect the phone." | Unplug it for more than 10 seconds |
 | Installer cannot connect | Check the cable and ignition. After a restart the head unit sometimes takes another `169.254.x.x` address |
 | Install stops with `Read-back mismatch`, `Command failed` or `Timeout` | Click **Install / Update** again; it carries on |
 | "SSH could not be made permanent" | Android Auto is still installed. Keep your USB stick and send the `syset>` lines from the log with a report |

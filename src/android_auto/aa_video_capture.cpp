@@ -583,7 +583,7 @@ void save(Capture* c, const uint8_t* p, size_t n, uint64_t pts, bool config)
     static bool configured, pictured;   // the page's stage: once each (one session per run)
     if (config && !configured) {
         configured = true;
-        nbt_session_step("Android Auto: waiting for the picture");
+        nbt_session_step("Android Auto: Waiting for picture...");
     } else if (!config && !pictured) {
         pictured = true;
         nbt_session_step("ready");

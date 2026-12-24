@@ -31,7 +31,6 @@ import argparse
 import getpass
 import hashlib
 import json
-import locale
 import os
 import posixpath
 import queue
@@ -212,92 +211,54 @@ def payload_dir():
 
 # --------------------------------------------------------------------------------------------------------------------
 # texts
-def _is_german():
-    names = [os.environ.get(k, '') for k in ('LC_ALL', 'LC_MESSAGES', 'LANG')]
-    try:
-        names.append(locale.getlocale()[0] or '')
-    except ValueError:
-        pass
-    if sys.platform == 'win32':
-        try:
-            import ctypes
-            if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3ff == 0x07:
-                return True
-        except Exception:
-            pass
-    return any(n.lower().startswith(('de', 'german')) for n in names)
-
-
-GERMAN = _is_german()
 T = {
-    'host': ('IP-Adresse des NBT', 'NBT IP address'),
-    'port': ('Port', 'Port'),
-    'user': ('Benutzer', 'User'),
-    'password': ('Passwort', 'Password'),
-    'install': ('Installieren / Aktualisieren', 'Install / Update'),
-    'uninstall': ('Deinstallieren', 'Uninstall'),
-    'logs': ('Diagnose-Logs speichern', 'Save diagnostic logs'),
-    'reboot': ('Head Unit neu starten', 'Reboot head unit'),
-    'intro': ('Laptop per Ethernet (ENET) mit dem Auto verbinden, Zuendung an, IP und root-Passwort eingeben.',
-              'Connect the laptop to the car via Ethernet (ENET), ignition on, enter IP and root password.'),
-    'confirm_uninstall': ('Android Auto wirklich vom NBT entfernen?', 'Really remove Android Auto from the NBT?'),
-    'confirm_reboot': ('Head Unit wirklich neu starten?', 'Really reboot the head unit?'),
-    'done_install': ('Fertig. Jetzt das iDrive neu starten (Knopf "Head Unit neu starten" oder Ein/Aus-Knopf ca. 30 s '
-                     'halten). Danach: MENU > Multimedia > Android Auto.',
-                     'Done. Now restart iDrive (the "Reboot head unit" button, or hold the power button for about '
+    'host': 'NBT IP address',
+    'port': 'Port',
+    'user': 'User',
+    'password': 'Password',
+    'install': 'Install / Update',
+    'uninstall': 'Uninstall',
+    'logs': 'Save diagnostic logs',
+    'reboot': 'Reboot head unit',
+    'intro': 'Connect the laptop to the car via Ethernet (ENET), ignition on, enter IP and root password.',
+    'confirm_uninstall': 'Really remove Android Auto from the NBT?',
+    'confirm_reboot': 'Really reboot the head unit?',
+    'done_install': ('Done. Now restart iDrive (the "Reboot head unit" button, or hold the power button for about '
                      '30 s). Then: MENU > Multimedia > Android Auto.'),
-    'done_uninstall': ('Entfernt. Nach dem naechsten iDrive-Neustart ist alles weg.',
-                       'Removed. Everything is gone after the next iDrive restart.'),
-    'busy': ('Bitte warten ...', 'Please wait ...'),
-    'rebooting': ('Starte die Head Unit neu (nbt_reset) ...', 'Rebooting the head unit (nbt_reset) ...'),
-    'reboot_no_bin': ('nbt_reset ist auf der Head Unit noch nicht installiert, versuche direkten Reset ueber ENET ...',
-                      'nbt_reset is not installed on the head unit yet, trying direct reset over ENET ...'),
-    'gateway_searching': ('Suche das Gateway des Autos (HSFZ) ...', 'Searching for the car\'s gateway (HSFZ) ...'),
-    'gateway_found': ('Gateway gefunden: %s', 'Gateway found: %s'),
-    'gateway_none': ('Kein Gateway gefunden: ENET-Kabel und Zuendung pruefen, oder Passwort fuer SSH eingeben.',
-                     'No gateway found: check the ENET cable and ignition, or enter the SSH password.'),
-    'reboot_via_gateway': ('Sende den Reset ueber das Gateway %s (direkt vom Laptop) ...',
-                           'Sending the reset through the gateway %s (directly from the laptop) ...'),
-    'rebooted': ('Die Head Unit startet neu.', 'The head unit is rebooting.'),
-    'no_paramiko': ('Das Python-Paket "paramiko" fehlt: pip install paramiko',
-                    'The Python package "paramiko" is missing: pip install paramiko'),
-    'error': ('Fehler', 'Error'),
-    'slot': ('Slot', 'Slot'),
-    'slot_auto': ('der nicht laufende (Standard)', 'the one not running (default)'),
-    'slot_target': ('Installiere in Slot %s (laeuft gerade: %s)', 'Installing into slot %s (running now: %s)'),
-    'slot_none': ('keiner', 'none'),
-    'slot_done': ('Slot %s ist komplett und wird ab dem naechsten Start verwendet.',
-                  'Slot %s is complete and is used from the next start on.'),
-    'logs_pending': ('Achtung: Version %s ist installiert, laeuft aber noch nicht, diese Logs sind von der alten. Erst '
-                     'die Head Unit neu starten (Knopf "Head Unit neu starten"), dann die Logs erneut speichern.',
-                     'Note: version %s is installed but not running yet, so these logs are of the old one. Reboot the '
+    'done_uninstall': 'Removed. Everything is gone after the next iDrive restart.',
+    'busy': 'Please wait ...',
+    'rebooting': 'Rebooting the head unit (nbt_reset) ...',
+    'reboot_no_bin': 'nbt_reset is not installed on the head unit yet, trying direct reset over ENET ...',
+    'gateway_searching': 'Searching for the car\'s gateway (HSFZ) ...',
+    'gateway_found': 'Gateway found: %s',
+    'gateway_none': 'No gateway found: check the ENET cable and ignition, or enter the SSH password.',
+    'reboot_via_gateway': 'Sending the reset through the gateway %s (directly from the laptop) ...',
+    'rebooted': 'The head unit is rebooting.',
+    'no_paramiko': 'The Python package "paramiko" is missing: pip install paramiko',
+    'error': 'Error',
+    'slot': 'Slot',
+    'slot_auto': 'the one not running (default)',
+    'slot_target': 'Installing into slot %s (running now: %s)',
+    'slot_none': 'none',
+    'slot_done': 'Slot %s is complete and is used from the next start on.',
+    'logs_pending': ('Note: version %s is installed but not running yet, so these logs are of the old one. Reboot the '
                      'head unit first (the "Reboot head unit" button), then save the logs again.'),
-    'other_package': ('Auf der Head Unit ist noch ein anderes Handy-Paket installiert (%s). Es zuerst mit seinem eigenen '
-                      'Installer deinstallieren und die Head Unit neu starten, dann hier noch einmal. Es wurde nichts '
-                      'geaendert.',
-                      'Another phone package is still installed on the head unit (%s). Uninstall it with its own '
+    'other_package': ('Another phone package is still installed on the head unit (%s). Uninstall it with its own '
                       'installer first and restart the head unit, then try again. Nothing was changed.'),
-    'ssh_check': ('Pruefe, ob SSH dauerhaft aktiv ist ...', 'Checking that SSH stays on ...'),
-    'ssh_already': ('SSH ist bereits dauerhaft aktiv (SYS_DEBUG = 1).', 'SSH is already permanent (SYS_DEBUG = 1).'),
-    'ssh_stored': ('SSH ist jetzt dauerhaft: SYS_DEBUG = 1 gespeichert. Nachdem das Auto geschlafen hat (abgeschlossen, ca. 15 '
-                   'Minuten), antwortet SSH auf Port 22 ohne USB-Stick, mit demselben Passwort. Die Werkstattdiagnose kann '
-                   'einen Fehler "unberechtigter Zugriff" anzeigen: das ist normal.',
-                   'SSH is now permanent: SYS_DEBUG = 1 stored. After the car has slept (locked, about 15 minutes), SSH '
+    'ssh_check': 'Checking that SSH stays on ...',
+    'ssh_already': 'SSH is already permanent (SYS_DEBUG = 1).',
+    'ssh_stored': ('SSH is now permanent: SYS_DEBUG = 1 stored. After the car has slept (locked, about 15 minutes), SSH '
                    'answers on port 22 without the USB stick, same password. Dealer diagnostics may show an '
                    '"unauthorised access" fault: that is normal.'),
-    'ssh_dry': ('Probelauf: SSH ist nicht dauerhaft (SYS_DEBUG = 0); nichts geschrieben.',
-                'Dry run: SSH is not permanent (SYS_DEBUG = 0); nothing written.'),
-    'ssh_failed': ('WARNUNG: SSH konnte nicht dauerhaft gemacht werden (%s). Android Auto wird trotzdem installiert. Ohne das '
-                   'ist SSH nach einem Neustart eventuell wieder zu.',
-                   'WARNING: SSH could not be made permanent (%s). Android Auto is installed all the same. Without this, SSH '
+    'ssh_dry': 'Dry run: SSH is not permanent (SYS_DEBUG = 0); nothing written.',
+    'ssh_failed': ('WARNING: SSH could not be made permanent (%s). Android Auto is installed all the same. Without this, SSH '
                    'may be closed again after a restart.'),
-    'old_payload': ('Das Paket ist von vor den Slots (2026-12-06): mit make_payload.py neu bauen.',
-                    'The package is from before the slots (2026-12-06): rebuild it with make_payload.py.'),
+    'old_payload': 'The package is from before the slots (2026-12-06): rebuild it with make_payload.py.',
 }
 
 
 def tr(key):
-    return T[key][0 if GERMAN else 1]
+    return T[key]
 
 
 class InstallError(Exception):
@@ -336,17 +297,14 @@ class Nbt:
                 if port != STICK_PORT:
                     raise
         except paramiko.AuthenticationException:
-            raise InstallError('Login failed: wrong user or password.' if not GERMAN else
-                               'Anmeldung fehlgeschlagen: Benutzer oder Passwort falsch.')
+            raise InstallError('Login failed: wrong user or password.')
         except paramiko.SSHException as exc:
             if 'host key' in str(exc).lower():
                 raise InstallError('The NBT only offers ssh-rsa host keys, which paramiko %s no longer supports. '
                                    'Use paramiko 3.x: pip install "paramiko>=3.4,<4"' % paramiko.__version__)
             raise InstallError('SSH error: %s' % exc)
         except (socket.timeout, OSError) as exc:
-            raise InstallError(('No connection to %s:%d (%s). Cable, IP address and ignition?' if not GERMAN else
-                                'Keine Verbindung zu %s:%d (%s). Kabel, IP-Adresse und Zuendung pruefen.')
-                               % (host, port, exc))
+            raise InstallError('No connection to %s:%d (%s). Cable, IP address and ignition?' % (host, port, exc))
         key = self.client.get_transport().get_remote_server_key()
         self.log('SSH %s@%s:%d  host key %s %s' % (user, host, port, key.get_name(),
                                                    hashlib.sha256(key.asbytes()).hexdigest()[:32]))
