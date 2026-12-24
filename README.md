@@ -99,7 +99,7 @@ matter). In coding tools the unit shows as **HU_NBT**.
 2. **Connect** the laptop with the ENET cable and turn the ignition on.
 3. **Run** `NBT-Android-Auto-Installer.exe`. The IP address is filled in with the usual one,
    `169.254.199.99`. The installer knows the root password, which is the same on every NBT, and tries SSH on port `22`,
-   then `31`. **Advanced options** (user, slot) can stay as they are.
+   then `31`. **Advanced options** (the slot) can stay as it is.
 4. Click **Install / Update** and wait for **Installed**.
 5. Click **Reboot head unit**.
 6. **Plug in the phone**, unlock it and accept Android Auto's prompts.

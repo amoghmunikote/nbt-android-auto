@@ -211,7 +211,6 @@ def payload_dir():
 # texts
 T = {
     'host': 'NBT IP address',
-    'user': 'User',
     'install': 'Install / Update',
     'uninstall': 'Uninstall',
     'logs': 'Save diagnostic logs',

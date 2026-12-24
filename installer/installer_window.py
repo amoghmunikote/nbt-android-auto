@@ -332,10 +332,8 @@ class Window:
         self.more = Button(body, self, '', self.advanced, 'link', 9, height=26, pad=2)
         self.more.pack(anchor='w', pady=(px(10), 0))
         self.extra = tk.Frame(body, bg=CARD)
-        self.user = Field(self.extra, self, core.tr('user'), args.user)
-        self.user.grid(row=0, column=0, sticky='ew', padx=(0, px(14)))
         slot = tk.Frame(self.extra, bg=CARD)
-        slot.grid(row=0, column=1, sticky='ew')
+        slot.grid(row=0, column=0, sticky='w')
         self.extra.columnconfigure(0, weight=1)
         self.label(slot, core.tr('slot'), 9, MUTED).pack(anchor='w', pady=(0, px(5)))
         self.slots = {}
@@ -344,9 +342,9 @@ class Window:
             self.slots[value].pack(side='left', padx=(0 if value is None else px(6), 0))
         self.wrapping(self.label(self.extra, 'Automatic installs into the slot that is not running, so the version you '
                                  'have now stays as a fallback.', 9, FAINT)).grid(
-            row=1, column=0, columnspan=2, sticky='ew', pady=(px(8), 0))
+            row=1, column=0, sticky='ew', pady=(px(8), 0))
         self.choose(args.slot)
-        self.advanced(bool(args.slot) or args.user != 'root')
+        self.advanced(bool(args.slot))
 
         # what to do
         row = tk.Frame(page, bg=BG)
@@ -530,7 +528,7 @@ class Window:
         if core.paramiko is None and action != 'reboot':
             self.status(core.tr('error'), core.tr('no_paramiko'), BAD)
             return
-        host, user = self.host.value.get().strip(), self.user.value.get().strip()
+        host = self.host.value.get().strip()
         if not host:
             self.host.complain()
             self.status('IP address missing', 'The head unit usually answers at %s.' % core.DEFAULT_HOST, WARN)
@@ -550,7 +548,7 @@ class Window:
             try:
                 try:
                     if core.paramiko is not None:
-                        nbt = core.Nbt(host, args.port, user, password=None if args.key else args.password,
+                        nbt = core.Nbt(host, args.port, args.user, password=None if args.key else args.password,
                                        key_file=args.key, log=log)
                 except core.InstallError as exc:
                     if action != 'reboot':
