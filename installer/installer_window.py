@@ -167,11 +167,6 @@ class Field(tk.Frame):
         self.entry.place(x=ui.px(12), y=ui.px(4), relwidth=1, width=-2 * ui.px(12), height=ui.px(32))
         self.entry.bind('<FocusIn>', lambda _e: self.box.paint(border=ACCENT))
         self.entry.bind('<FocusOut>', lambda _e: self.box.paint(border=LINE))
-        self.value.trace_add('write', lambda *_a: self.box.paint(border=ACCENT if self.box.border == BAD else None))
-
-    def complain(self):
-        self.entry.focus_set()
-        self.box.after(1, lambda: self.box.paint(border=BAD))
 
 
 class Progress(tk.Canvas):
@@ -329,6 +324,7 @@ class Window:
         self.host = Field(body, self, core.tr('host'), args.host)
         self.host.pack(fill='x')
         self.host.entry.bind('<Return>', lambda _e: self.install())
+        self.host.entry.bind('<FocusOut>', lambda _e: self.usual_host(), add='+')
         self.more = Button(body, self, '', self.advanced, 'link', 9, height=26, pad=2)
         self.more.pack(anchor='w', pady=(px(10), 0))
         self.extra = tk.Frame(body, bg=CARD)
@@ -442,6 +438,11 @@ class Window:
         height = max(1, self.log_box.winfo_height())
         self.output.yview_moveto(((event.y_root - self.log_box.winfo_rooty()) / height - .05) / .9)
 
+    def usual_host(self):
+        """an empty address box: the address the head unit usually has"""
+        if not self.host.value.get().strip():
+            self.host.value.set(self.core.DEFAULT_HOST)
+
     def choose(self, slot):
         self.slot = slot
         for value, button in self.slots.items():
@@ -528,11 +529,8 @@ class Window:
         if core.paramiko is None and action != 'reboot':
             self.status(core.tr('error'), core.tr('no_paramiko'), BAD)
             return
+        self.usual_host()
         host = self.host.value.get().strip()
-        if not host:
-            self.host.complain()
-            self.status('IP address missing', 'The head unit usually answers at %s.' % core.DEFAULT_HOST, WARN)
-            return
         slot, args = self.slot, self.args
         self.busy, self.action, self.files, self.notes = True, action, 0, []
         for button in self.buttons:
