@@ -49,43 +49,17 @@ const unsigned kStatusLabel=41, kStepLabel=1084, kStepModel1=1086, kStepModel2=1
 const char* const kStepFile=NBT_RAM_STEP;
 const unsigned kHoldPadOf[]={2,3,4,5,6,7,8,9,46};
 unsigned holdText(unsigned text);
-// --- the pages (the menu page 10 of 2026-11-27 and the status page 14 are gone; no menu entry since
-//   2026-12-06, applicationType CarSharing, application 16: ConnectedDrive left alone): Multimedia's row and "Open when connected" open the hold
-//   state 13 (above). OPTION there: iDrive's option panel -> Settings, page 40 (the texts are the user's):
-//     [x] Connect automatically when a device is plugged in (827 / model 790): no gate-on in the package; unticked = the
-//       phone waits until our page is opened (kRequest)
-//     [x] Listen to Android Auto (828 / 791): ticked while
-//       the main source is Android Auto's (nbt_knob's nbt-aa-source vs nbt-aa-auxsource); a click asks
-//       nbt_knob (nbt-aa-listen) for that source and play; greyed out without a session
-//     [x] Resume playback when coming back (1110 / 1109, no resume-back-off: nbt_knob resumes source &
-//       playback when returning to Android Auto if it was playing when we left it),
-//     Advanced -> page 42 (the rows that open a page first, then the checkboxes and
-//       Reboot last; the
-//       pages they open repeat the row's question in grey): a grey note (* = after a reboot, the last entry), then
-//       Open when connected: Never / At startup / Always (selection page 46, open-on-connect "never" / "always"; at
-//       startup = no file, nbt_knob), [x] Resume playback when connected (no resume-off, nbt_knob: our source and play at
-//       each session start), [x] Voice button
-//       starts the Assistant in Android Auto (no voice-off, nbt_knob), Audio gain: -24 .. +24 dB (a gauge since 2026-12-08,
-//       see kGain; audio-gain in dB; 0 = no file; live preview on scroll via changeAction 1111), [x] Show volume changes in Android Auto (no decoder.novolume),
-//       Driver side: Automatic / Left / Right (page 48, drive-side "left" / "right", native_service), Color scheme:
-//       Automatic / Day / Night (page 49, color-scheme "day" / "night"), [ ] Always mute audio when announcing navigation (prompts-mute: prompts always go over b8,
-//       muting Android Auto music instead of mixing and ducking it),
-//       [x] Use entire display width * (no split800), [ ] Decode picture from device in software * (decoder.sw),
-//       [ ] Limit display rate to 30 FPS * (decoder.30fps: the phone is asked for 30 fps), [ ] Show frame rate overlay
-//       (decoder.showfps), Android Auto DPI: 100 .. 200 (a gauge, see kDpi; interface-dpi),
-//       Logging (page 56: see "Logging" below; the last row before the checkboxes),
-//       [x] Restore audio source when disconnected
-//       (no restore-source-off), [ ] Hide Android Auto picture (debug) (decoder.debuginteraction:
-//       nbt_decoder keeps the picture hidden, so iDrive's behaviour on our pages can be watched),
-//       Reset -> page 44: Yes / No (removes every flag and selection file, then both go
-//       back to page 42), Reboot (pages 33 / 34)
-//     About -> page 52 (shorter 2026-12-07): in grey the name, the copyright, the link and the
-//       licence, then each slot's version, the one in use marked (raDataModels, aboutModels), then one button, Reboot
-//       and use slot B (A when B is in use; page 53 asks, Yes leads to page 34 as Reboot does; the slot file is written
-//       and that slot's mark cleared only when the reboot starts, sysGoFocus). Greyed out while that slot is empty.
+// --- the pages (no menu entry, applicationType CarSharing, application 16: ConnectedDrive left alone): Multimedia's row
+//   and "Open when connected" open the hold state 13 (above). OPTION there: iDrive's option panel -> Settings.
+// Settings (page 40, reached with OPTION on the main page), all on one page:
+//     [x] Resume playback when connected (903 / model 904; unticked: resume-off, nbt_knob)
+//     [x] Resume playback when coming back (1108 / model 1109; unticked: resume-back-off, nbt_knob)
+//     Audio gain: -24 .. +24 dB (a gauge, see kGain; audio-gain in dB; 0 = no file; live preview on scroll)
+//     Color scheme: Automatic / Day / Night (page 49, color-scheme "day" / "night")
+//     Reset settings (page 44 asks: every setting back to its default)
+//     About (page 52)
 // Checkboxes are raActions (PluginApp::addHandler(action, delegate)): the plugin flips the flag file and sets the
-// raBoolModel. Flags are read live by their users (native_service before every connection, nbt_knob on every BACK,
-// nbt_decoder every second); those marked * (in the text) only apply after a reboot.
+// raBoolModel. nbt_knob reads the flags live.
 const char* const kPkgDir="/var/opt/hmi/data/rw/NbtWiredAutoRT/";
 const char* const kSlotMain="libNbtWiredAutoMain.so";
 const char* const kSlotMark="unproven";
@@ -96,48 +70,33 @@ bool slotHas(char slot,const char* name);
 char slotSelected();
 void slotChoose(char slot);
 void slotVersion(char slot,char* out,size_t size);
-const unsigned kSettingsState=40, kAdvancedState=42, kResetState=44;
-const unsigned kListenButton=828, kPropEnabled=1, kPropVisible=3;
+const unsigned kSettingsState=40, kResetState=44;
+const unsigned kPropEnabled=1, kPropVisible=3;
 // OPTION in Android Auto: the hold state's optionComponents (XML), iDrive's own option
 // panel, titled by model 759, with only Settings (829 -> page 40). Car 2026-11-28: a focus event to page 40 on OPTION
 // was ignored, iDrive's OPTION took the focus.
-enum Flag { kFlagGate, kFlagSplit, kFlagSw, kFlag30, kFlagFps, kFlagNoVolume,
-            kFlagDebug, kFlagRestoreSource, kFlagResumeOff, kFlagVoiceOff, kFlagSessionLogs,
-            kFlagResumeBackOff, kFlagPromptsMute, kFlags };
-const char* const kFlagFile[kFlags]={"gate-on","split800","decoder.sw",
-                                     "decoder.30fps","decoder.showfps","decoder.novolume","decoder.debuginteraction",
-                                     "restore-source-off","resume-off","voice-off","session-logs","resume-back-off",
-                                     "prompts-mute"};
+enum Flag { kFlagResumeOff, kFlagResumeBackOff, kFlags };
+const char* const kFlagFile[kFlags]={"resume-off","resume-back-off"};
 void pkgPath(const char* name,char* out,size_t size);
 bool flagSet(Flag f);
 void flagWrite(Flag f,bool on);
 // a checkbox: its action, raBoolModel, flag, and whether ticked means the flag is there (else: absent)
 struct Box { unsigned action,model; Flag flag; bool tickedWhenSet; };
-const Box kBoxes[]={{702,790,kFlagGate,false},{711,792,kFlagSplit,false},
-                    {721,796,kFlagSw,true},
-                    {722,797,kFlag30,true},{723,798,kFlagFps,true},{724,799,kFlagNoVolume,false},
-                    {725,789,kFlagDebug,true},{733,786,kFlagRestoreSource,false},
-                    {903,904,kFlagResumeOff,false},{906,907,kFlagVoiceOff,false},
-                    {1092,1093,kFlagSessionLogs,true},{1108,1109,kFlagResumeBackOff,false},
-                    {1115,1116,kFlagPromptsMute,true}};
+const Box kBoxes[]={{903,904,kFlagResumeOff,false},{1108,1109,kFlagResumeBackOff,false}};
 const int kBoxCount=sizeof(kBoxes)/sizeof(kBoxes[0]);
-// The selection pages: a row in Advanced, its text by the choice ("Driver side: Automatic"), opens a
-// page of radiobuttons (iDrive's one-of-many look: a checkmark, no box; the checkbox class underneath, so the plugin
-// keeps exactly one ticked and ticks the chosen one again if a click unticked it). A pick writes the package file (none
-// for the default), sets the row's text and goes back to Advanced (BACK, as after Reset). Option i: action
-// firstAction+i, its raBoolModel firstModel+i, the row's text firstText+i.
+// The selection page: a row in Settings, its text by the choice ("Color scheme: Automatic"), opens a page of
+// radiobuttons (iDrive's one-of-many look: a checkmark, no box; the checkbox class underneath, so the plugin keeps
+// exactly one ticked and ticks the chosen one again if a click unticked it). A pick writes the package file (none for
+// the default), sets the row's text and goes back to Settings (BACK, as after Reset). Option i: action firstAction+i,
+// its raBoolModel firstModel+i, the row's text firstText+i.
 struct Choice { const char* file; const char* name; int n, def; unsigned firstAction, firstModel, rowModel, firstText;
                 const char* const* values; };
-const char* const kOpenValues[]={"never","startup","always"};                       // nbt_knob (openMode)
 const char* const kGainValues[]={"-24","-21","-18","-15","-12","-9","-6","-3","0","3","6","9","12","15","18","21","24"}; // dB
-const char* const kSideValues[]={"auto","left","right"};                            // native_service (drive_side)
 const char* const kSchemeValues[]={"auto","day","night"};                           // patch 57: night mode
-const Choice kChoices[]={{"open-on-connect","Open when connected",3,1,917,920,912,81,kOpenValues},
-                         {"drive-side","Driver side",3,0,968,971,963,93,kSideValues},
-                         {"color-scheme","Color scheme",3,0,981,984,976,96,kSchemeValues}};
+const Choice kChoices[]={{"color-scheme","Color scheme",3,0,981,984,976,96,kSchemeValues}};
 const int kChoiceCount=sizeof(kChoices)/sizeof(kChoices[0]);
-const int kChoiceSlots=3+3+3;
-// "Audio gain" (Advanced): a gauge (component 930) in place of the row and its selection page 47.
+const int kChoiceSlots=3;
+// "Audio gain": a gauge (component 930).
 // Its raGaugeModel 933 holds the level in dB (-24 .. +24, increment 3, as the XML says); its changeAction 1111 fires
 // on every rotary step so the plugin writes kGainLive in RAM (polled every 50 ms by aa_media_out) and
 // updates text model 932 ("Audio gain: +3 dB", texts 175 .. 191) in real time; raAction 931 commits audio-gain on
@@ -146,42 +105,16 @@ const Choice kGain={"audio-gain","Audio gain",17,8,0,0,932,175,kGainValues};
 const unsigned kGainAction=931, kGainChangeAction=1111, kGainModel=933;
 const int kGainMin=-24, kGainStep=3;
 const char* const kGainLive=NBT_RAM_GAIN;
-// "Android Auto DPI" (Advanced): a gauge (component 1104) as Audio gain's, the size of the phone's interface.
-// raGaugeModel 1107: 100 .. 200 DPI, increment 10; raAction 1105; text model 1106 ("Android Auto DPI: 150", texts
-// 164 .. 174). The package file interface-dpi, none for the DPI boot.sh starts native_service with
-// (/fs/ram3/nbt-aa-dpi-boot: 150, or mode.dpi by hand), which is the gauge's
-// default (kDpiBoot); native_service gives it to every session (NBT_VID_DPI). The phone takes a DPI only when it
-// connects, so a change during a session asks native_service to connect it again (kReconnectFile): ByeBye, a USB reset
-// of the phone, a new session with the new DPI (a few seconds without picture and sound).
-const char* const kDpiValues[]={"100","110","120","130","140","150","160","170","180","190","200"};
-const Choice kDpi={"interface-dpi","Android Auto DPI",11,5,0,0,1106,164,kDpiValues};   // def: dpiChoice()
-const unsigned kDpiAction=1105, kDpiModel=1107;
-const int kDpiMin=100, kDpiStep=10;
-const char* const kDpiBoot=NBT_RAM_DPI_BOOT;
-const char* const kReconnectFile=NBT_RAM_RECONNECT;   // native_service: end the session, connect again
-Choice dpiChoice();
 int gaugeStep(int v,int min,int step,int n);
 int choiceGet(const Choice& c);
 void choiceSet(const Choice& c,int i);
 void writeGainLive(int i);
-const unsigned kListenAction=703, kListenModel=791, kResetYes=731, kResetNo=732, kRebootNo=734;
+const unsigned kResetYes=731, kResetNo=732;
 // About (Settings > About): its focus, its raDataModels (each slot's version), the button for the
 // slot not in use (its text model, greyed out when that slot is empty), page 53's question and its No
 const unsigned kAboutState=52, kSlotAskState=53;
 const unsigned kAboutSlotModel[2]={1041,1043}, kAboutButton=1044, kAboutButtonModel=1046, kSlotAskModel=1051;
 const unsigned kSlotNo=1055;
-// --- "Logging" (Advanced, page 56) --------------------------------------------------------------------
-// [ ] Enable persistent logging * (session-logs in the package, off by default; boot.sh reads it at the next start of
-// the service: the session programs' logs go to the package's logs folder instead of RAM, native_service keeps that
-// folder and logs.prev under 20 MB, see installer/payload/slot/boot.sh). Under it, in grey and only while logging is on
-// or was on at this start (/fs/ram3/nbt-aa-logging, boot.sh): whether it runs ("since the last start", "starts after a
-// reboot", "stops after a reboot"), the sessions logged (Android Auto's session logs in logs and
-// logs.prev), the space the two folders take of the 20 MB, and the free and whole size of the storage they are on.
-// Free text, English only. Read at each focus of the page and after each tick, nothing in the background.
-const unsigned kLogState=56, kLogLine[4]={1094,1095,1096,1097}, kLogModel[4]={1098,1099,1100,1101};
-const char* const kLogActive=NBT_RAM_LOGGING;
-const long long kLogLimit=20LL*1024*1024;   // native_service's LOG_LIMIT
-void logCount(const char* dir,int* sessions,long long* bytes);
 enum { kTxtUseSlotA=150, kTxtUseSlotB=151, kTxtAskSlotA=152, kTxtAskSlotB=153 };   // make_aa_entry_resources.py
 extern char g_aboutSlot;
 extern char g_pendingSlot;
@@ -244,8 +177,8 @@ public:
     void start();
     void run();
 };
-// Back to the page before after a question page: to 40 after "Reset" (Yes or No), to 42 after "Reboot" (No), to 52
-// after "Reboot and use slot A / B" (No). The
+// Back to the page before after a question or selection page: to 40 after "Reset settings" (Yes or No) and a colour
+// scheme pick, to 52 after "Reboot and use slot A / B" (No). The
 // BACK key, as the driver would press it (nbt_knob sends it: /fs/ram3/nbt-aa-hmi-key 02). Focus events to the page
 // before were not taken from the question page (car: ten in a row, none took). 1.2 s later it is logged
 // whether that page has the focus (menuMask).
@@ -379,30 +312,30 @@ public:
     BoxSlot boxSlots[kBoxCount];
     ChoiceSlot choiceSlots[kChoiceSlots];
     int shownChoice[kChoiceCount];
-    int shownGain, shownDpi;   // the gauges' steps as last set (-1: not yet)
+    int shownGain;   // the gauge's step as last set (-1: not yet)
     bmw::PluginApp* app;
     bool stopping, polling, running;
-    unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (1 menu, 2 settings, 4 advanced, 8 reset, 16 about, 64 logging)
-    unsigned shownText; int shownBox[kBoxCount], shownListen, shownListenEnabled;
+    unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (2 settings, 8 reset, 16 about)
+    unsigned shownText; int shownBox[kBoxCount];
     char shownStep[160]; int shownStepping;   // page 13's session stage (showStep): -1 not shown yet
     long window; unsigned holds; long lastSideHold, lastAutoHold; long long lastSideHoldMs, lastHoldMs, lastFocusMs, lastBoxMs;
     Checker checker;
     Verifier verifier;
     RedirectCheck redirectCheck;
-    BackTo backAdvanced, backAbout;   // to page 42 (after Reset / Reboot: No / selection), 52 (after a slot's No)
+    BackTo backSettings, backAbout;   // to page 40 (after Reset / selection), 52 (after a slot's No)
     TargetPoll target;
     KeyWatch keyWatch;
     HoldSlot slots[kHoldCount];
     Entry():app(0),stopping(false),polling(false),running(false),focusMask(0),visibleMask(0),menuMask(0),
-            shownText(0),shownListen(-1),shownListenEnabled(-1),shownStepping(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),
-            backAdvanced(4,"back to the advanced page (BACK), there"),backAbout(16,"back to the about page (BACK), there"),showUntilMs(0),showRetryAtMs(0) {
-        checker.e=this; verifier.e=this; redirectCheck.e=this; target.e=this; keyWatch.e=this; backAdvanced.e=this; backAbout.e=this;
+            shownText(0),shownStepping(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),
+            backSettings(2,"back to the settings page (BACK), there"),backAbout(16,"back to the about page (BACK), there"),showUntilMs(0),showRetryAtMs(0) {
+        checker.e=this; verifier.e=this; redirectCheck.e=this; target.e=this; keyWatch.e=this; backSettings.e=this; backAbout.e=this;
         shownStep[0]=0;
         for(unsigned i=0;i<kHoldCount;++i){slots[i].e=this;slots[i].idx=i;}
         for(int i=0;i<kBoxCount;++i){shownBox[i]=-1;boxSlots[i].e=this;boxSlots[i].i=i;}
         int k=0;
         for(int c=0;c<kChoiceCount;++c){shownChoice[c]=-1;for(int i=0;i<kChoices[c].n;++i,++k){choiceSlots[k].e=this;choiceSlots[k].c=c;choiceSlots[k].i=i;}}
-        shownGain=shownDpi=-1;
+        shownGain=-1;
     }
     bool holdFocused() const { return focusMask!=0; }
     bool holdVisible() const { return visibleMask!=0; }
@@ -429,7 +362,7 @@ public:
         app->triggerEvent(kEvOpenApp);
         verify();
     }
-    // "Listen to audio": the main source is Android Auto's (nbt_knob's files)
+    // the main source is Android Auto's (nbt_knob's files; oe_hooks.cpp)
     static bool onAaSource() {
         char a[16]={0},b[16]={0};
         int fd=open(NBT_RAM_SOURCE,O_RDONLY);if(fd<0)return false;
@@ -441,10 +374,9 @@ public:
     // the menu pages' models: each only when it changed
     void showModels(bool force) {
         if(force){
-            shownListen=shownListenEnabled=-1;
             for(int i=0;i<kBoxCount;++i)shownBox[i]=-1;
             for(int c=0;c<kChoiceCount;++c)shownChoice[c]=-1;
-            shownGain=shownDpi=-1;
+            shownGain=-1;
         }
         for(int c=0;c<kChoiceCount;++c){
             const Choice& ch=kChoices[c];
@@ -462,26 +394,9 @@ public:
                 shownGain=v;
             }
         }
-        {   // "Android Auto DPI": the gauge's value and its text
-            const int v=choiceGet(dpiChoice());
-            if(v!=shownDpi){
-                app->updateModel(kDpiModel,kDpiMin+v*kDpiStep);
-                bmw::TextID td(kDpi.firstText+v);app->updateModel(kDpi.rowModel,td);
-                shownDpi=v;
-            }
-        }
         for(int i=0;i<kBoxCount;++i){
             const int v=flagSet(kBoxes[i].flag)==kBoxes[i].tickedWhenSet?1:0;
             if(v!=shownBox[i]){app->updateModel(kBoxes[i].model,v!=0);shownBox[i]=v;}
-        }
-        const int listen=running&&onAaSource()?1:0;
-        if(listen!=shownListen){app->updateModel(kListenModel,listen!=0);shownListen=listen;}
-        const int en=running?1:0;
-        if(en!=shownListenEnabled){
-            static bmw::Parcel* yes=new bmw::Parcel(true);
-            static bmw::Parcel* no=new bmw::Parcel(false);
-            app->setProperty(kListenButton,kPropEnabled,en?*yes:*no);
-            shownListenEnabled=en;
         }
     }
     // the hold state's view at its focus: full screen, with or without a session (the page without a
@@ -505,6 +420,9 @@ public:
             bmw::TextID th(holdText(text));app->updateModel(kHoldStatusModel,th);
             shownText=text;
         }
+        // while the page is on screen the phone is asked for: a phone plugged in then connects (native_service clears
+        // the request when a phone is unplugged)
+        if(holdFocused()&&access(kRequest,F_OK)!=0)touch(kRequest);
         showStep(text);
         if(menuMask)showModels(false);
         app->post(this,500);
@@ -550,7 +468,7 @@ public:
         shownStepping=1;
         plog(step,0);
     }
-    // pages 40 (settings), 42 (advanced), 44 (reset): models up to date while one is on screen
+    // pages 40 (settings), 44 (reset): models up to date while one is on screen
     static bool menuFocusBit(Entry* e,const bmw::Parcel& p,unsigned bit,const char* what) {
         bool focused=false;p.readBool(focused);
         if(focused)e->menuMask|=bit; else e->menuMask&=~bit;
@@ -564,7 +482,6 @@ public:
         return true;
     }
     static bool settingsFocus(void* self,const bmw::Parcel& p) { return menuFocusBit(static_cast<Entry*>(self),p,2,"settings focus"); }
-    static bool advancedFocus(void* self,const bmw::Parcel& p) { return menuFocusBit(static_cast<Entry*>(self),p,4,"advanced focus"); }
     static bool resetFocus(void* self,const bmw::Parcel& p) { return menuFocusBit(static_cast<Entry*>(self),p,8,"reset page focus"); }
     // About: its texts at each focus (the slots only change with an install or a reboot)
     static bool aboutFocus(void* self,const bmw::Parcel& p) {
@@ -595,43 +512,6 @@ public:
         app->setProperty(kAboutButton,kPropEnabled,slotHas(g_aboutSlot,kSlotMain)?*yes:*no);
         plog("about: shown, the button offers slot",g_aboutSlot);
     }
-    // Logging: its grey lines at each focus (see kLogState)
-    static bool loggingFocus(void* self,const bmw::Parcel& p) {
-        Entry* e=static_cast<Entry*>(self);
-        menuFocusBit(e,p,64,"logging focus");
-        if((e->menuMask&64)&&!e->stopping&&e->app)e->loggingModels();
-        return true;
-    }
-    void loggingModels() {
-        const bool on=flagSet(kFlagSessionLogs), active=access(kLogActive,F_OK)==0;
-        char line[4][96];
-        int sessions=0; long long bytes=0;
-        char dir[128];pkgPath("logs",dir,sizeof(dir));
-        logCount(dir,&sessions,&bytes);
-        pkgPath("logs.prev",dir,sizeof(dir));
-        logCount(dir,&sessions,&bytes);
-        snprintf(line[0],sizeof(line[0]),"%s",on&&active?"Logging since the last start":on?"Logging starts after a reboot"
-                                                 :"Logging stops after a reboot");
-        snprintf(line[1],sizeof(line[1]),"Sessions logged: %d",sessions);
-        snprintf(line[2],sizeof(line[2]),"Space used: %.1f MB of %lld MB",bytes/1048576.0,kLogLimit/1048576);
-        struct statvfs fs;
-        if(statvfs(kPkgDir,&fs)==0){
-            const double unit=fs.f_frsize?(double)fs.f_frsize:(double)fs.f_bsize;
-            snprintf(line[3],sizeof(line[3]),"Storage: %.0f MB free of %.0f MB",fs.f_bavail*unit/1048576.0,
-                     fs.f_blocks*unit/1048576.0);
-        } else snprintf(line[3],sizeof(line[3]),"Storage: size not known");
-        const bool shown=on||active;
-        static bmw::Parcel* yes=new bmw::Parcel(true);
-        static bmw::Parcel* no=new bmw::Parcel(false);
-        for(int i=0;i<4;++i){
-            app->updateModel(kLogModel[i],line[i]);
-            app->setProperty(kLogLine[i],kPropVisible,shown?*yes:*no);
-        }
-        plog(line[0],shown?1:0);
-        plog(line[1],0);
-        plog(line[2],0);
-        plog(line[3],0);
-    }
     // a checkbox (raAction): flip its flag, tick it as the flag now says (one press per 300 ms)
     static bool boxAction(void* self,const bmw::Parcel&) {
         BoxSlot* slot=static_cast<BoxSlot*>(self);
@@ -644,10 +524,9 @@ public:
         plog("checkbox, action",(int)b.action);
         plog("  ticked now",flagSet(b.flag)==b.tickedWhenSet?1:0);
         e->showModels(false);
-        if(b.flag==kFlagSessionLogs&&e->app)e->loggingModels();   // the Logging page's grey lines follow the tick
         return true;
     }
-    // a radiobutton of a selection page: that option (see kChoices), then back to Advanced
+    // a radiobutton of the selection page: that option (see kChoices), then back to Settings
     static bool choiceAction(void* self,const bmw::Parcel&) {
         ChoiceSlot* slot=static_cast<ChoiceSlot*>(self);
         Entry* e=slot->e;
@@ -659,7 +538,7 @@ public:
         plog(ch.name,slot->i);
         e->shownChoice[slot->c]=-1;   // every option's model again: a click on the ticked one may have unticked it
         e->showModels(false);
-        e->backAdvanced.go(300);
+        e->backSettings.go(300);
         return true;
     }
     // The gauge (Audio gain, kGain). iDrive's gauge: a press starts the
@@ -698,38 +577,6 @@ public:
         e->showModels(false);
         return true;
     }
-    // the Android Auto DPI gauge (see kDpi), as Audio gain's; a new DPI during a session: the phone again
-    static bool dpiAction(void* self,const bmw::Parcel& p) {
-        Entry* e=static_cast<Entry*>(self);
-        int dpi;
-        if(!gaugeValue(p,"Android Auto DPI gauge",&dpi))return true;
-        const Choice c=dpiChoice();
-        const int before=choiceGet(c), i=gaugeStep(dpi,kDpiMin,kDpiStep,c.n);
-        choiceSet(c,i);
-        e->shownDpi=-1;
-        e->showModels(false);
-        if(i!=before)e->reconnectForDpi(kDpiMin+i*kDpiStep);
-        return true;
-    }
-    // the DPI changed (the gauge, Reset): during a session native_service connects the phone again, which takes the DPI
-    // then (see kDpi); otherwise the next session takes it
-    void reconnectForDpi(int dpi) {
-        readStatus(&running);
-        if(running){
-            touch(kReconnectFile);
-            plog("Android Auto DPI changed during a session: reconnect requested",dpi);
-        }else plog("Android Auto DPI changed: for the next session",dpi);
-    }
-    // "Listen to audio": nbt_knob switches the source and starts the music
-    static bool listenAction(void* self,const bmw::Parcel&) {
-        Entry* e=static_cast<Entry*>(self);
-        readStatus(&e->running);
-        plog("listen to audio, session running",e->running?1:0);
-        if(e->running)touch(NBT_RAM_LISTEN);
-        e->showModels(true);
-        if(e->running&&!e->shownListen)e->app->updateModel(kListenModel,true);   // ticked at once, nbt_knob follows
-        return true;
-    }
     // the TerminalUI hold state's action: the controller events iDrive gives the state (see kTuiAction)
     static bool openAppAction(void* self,const bmw::Parcel&) {   // combinedAction 727 ran (kEvOpenApp)
         (void)self;
@@ -742,7 +589,7 @@ public:
         if(++count<=50||count%100==0)plog("TerminalUI action, count",count);
         return true;
     }
-    // "Reset values": Yes = every setting to its default; both back to page 42 (Advanced)
+    // "Reset settings": Yes = every setting to its default; both back to page 40
     static bool resetYes(void* self,const bmw::Parcel&) {
         Entry* e=static_cast<Entry*>(self);
         char path[128];
@@ -750,26 +597,15 @@ public:
         for(int c=0;c<kChoiceCount;++c){pkgPath(kChoices[c].file,path,sizeof(path));unlink(path);}
         pkgPath(kGain.file,path,sizeof(path));unlink(path);
         unlink(kGainLive);
-        const Choice dpi=dpiChoice();
-        const int dpiBefore=choiceGet(dpi);
-        pkgPath(kDpi.file,path,sizeof(path));unlink(path);
         plog("settings reset to their defaults",0);
-        if(dpiBefore!=dpi.def)e->reconnectForDpi(kDpiMin+dpi.def*kDpiStep);
         e->showModels(true);
-        e->backAdvanced.go(300);
+        e->backSettings.go(300);
         return true;
     }
     static bool resetNo(void* self,const bmw::Parcel&) {
         Entry* e=static_cast<Entry*>(self);
         plog("settings reset: no",0);
-        e->backAdvanced.go(300);
-        return true;
-    }
-    // "Reboot": No = back to page 42 (Yes is the XML's hmiAction to page 34)
-    static bool rebootNo(void* self,const bmw::Parcel&) {
-        Entry* e=static_cast<Entry*>(self);
-        plog("reboot: no",0);
-        e->backAdvanced.go(300);
+        e->backSettings.go(300);
         return true;
     }
     // "Reboot and use slot B / A" (page 53): No = back to About
@@ -814,7 +650,7 @@ public:
             }
             if(g_covering){g_covering=false;plog("call: our page back under the picture, ms after it lost the focus",(int)(now_ms()-g_lostSinceMs));}
             g_lostSinceMs=0;
-            unlink(kLeave);touch(kRequest);   // the phone for us now (gate-on: it waits for this)
+            unlink(kLeave);touch(kRequest);   // the phone for us now (plugged in after startup, it waits for this)
             if(readStatus(&e->running)==kTxtServiceDown)launchService();   // service not running: start it now
             e->holdView(e->running?"hold state: focus, full screen, picture shown":"hold state: focus, full screen, no session (status)");
             e->startPolling(50);

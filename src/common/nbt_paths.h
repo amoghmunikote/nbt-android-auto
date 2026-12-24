@@ -72,7 +72,6 @@
 #define NBT_SET_CAR_GPS_OFF         "/var/opt/hmi/data/rw/NbtWiredAutoRT/car-gps-off"
 #define NBT_SET_DECODER_SHOWDELAY   "/var/opt/hmi/data/rw/NbtWiredAutoRT/decoder.showdelay"
 #define NBT_SET_DRIVE_SIDE          "/var/opt/hmi/data/rw/NbtWiredAutoRT/drive-side"
-#define NBT_SET_GATE_ON             "/var/opt/hmi/data/rw/NbtWiredAutoRT/gate-on"
 #define NBT_SET_INTERFACE_DPI       "/var/opt/hmi/data/rw/NbtWiredAutoRT/interface-dpi"
 #define NBT_SET_OPEN_ON_CONNECT     "/var/opt/hmi/data/rw/NbtWiredAutoRT/open-on-connect"
 #define NBT_SET_RESTORE_SOURCE_OFF  "/var/opt/hmi/data/rw/NbtWiredAutoRT/restore-source-off"

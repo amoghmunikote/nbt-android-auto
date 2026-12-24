@@ -1,9 +1,9 @@
-// nbt_knob: Listen to Android Auto, resume on return, open when connected
+// nbt_knob: resume at a session start, resume on return, open when connected
 #include "knob.hpp"
 
 namespace knob {
 
-// "Listen to audio" in the menu (HMI plugin): /fs/ram3/nbt-aa-listen -> the source to the phone's /
+// "Resume playback when connected" at a session start: /fs/ram3/nbt-aa-listen -> the source to the phone's /
 // Android Auto's and the phone's music playing (no pause: unlike NAV, the item only ever starts it). The plugin ticks the
 // item from kSourceFile and kAuxSourceFile.
 static const char* const kListen = NBT_RAM_LISTEN;
@@ -48,7 +48,7 @@ void sourceBackIfNeeded(nbt::most::Client& most) {
     requestSource(most, g_auxSource);
 }
 
-// "Resume playback when coming back" (Settings, below "Listen to", ticked unless resume-back-off):
+// "Resume playback when coming back" (Settings, ticked unless resume-back-off):
 // when leaving Android Auto (nbt-aa-hidden created), remember whether the phone was playing on our audio
 // source; when coming back (nbt-aa-hidden removed), if it was playing when we left and is no longer playing (for
 // example because the driver listened to FM Radio / HDD while in iDrive), switch the car's audio source back to ours
@@ -201,7 +201,6 @@ void favouritesIfNeeded(nbt::most::Client& most) {
         fclose(l);
         printf("[Knob] session start: Resume playback (our source, then play)\n");
     }
-    if (access(kFavOff, F_OK) == 0) { printf("[Knob] session start: manual connection, our page is open already\n"); return; }
     if (g_aaButton && (mode == 2 || (mode == 1 && firstThisBoot))) {
         if (FILE* s = fopen(NBT_RAM_SHOW, "w")) fclose(s);   // the HMI plugin shows the picture (see the header)
         printf("[Knob] session start: Android Auto to the front (show request)\n");

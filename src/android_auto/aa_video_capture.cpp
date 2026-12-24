@@ -838,7 +838,7 @@ void stop_live(int)
 // PREVIOUS 88 (steering wheel, 2026-11-12; all in the DHU template's keycodes_supported, which lists 65536..65543).
 const char* const kInputFifo = "/fs/ram3/nbt-aa-native/input.fifo";
 
-// Car day/night for Android Auto's night mode (dark maps at night). "Color scheme" in Advanced (user 2026-12-06:
+// Car day/night for Android Auto's night mode (dark maps at night). "Color scheme" in Settings (user 2026-12-06:
 // color-scheme in the package, "day" / "night") forces it; Automatic (no file) follows the headlights, as before: this
 // NBT has no day/night car data property, so the HMI plugin writes CDS controls.headlights to kHeadlightsFile as
 // '{"headlights":N}'; 0 = day, anything else = night. Returns 1 night, 0 day, -1 unknown (Automatic without the

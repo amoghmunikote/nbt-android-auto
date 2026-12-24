@@ -6,7 +6,7 @@
  * 127.0.0.1 (hsfz.h), the same request as nbt_reset.py on the laptop and Tool32's STEUERGERAETE_RESET.
  *   nbt_reset       reset
  *   nbt_reset -n    only connect to the diagnostic server, no reset (test)
- * Run by the HMI plugin from Advanced > Reboot, and by the installer after an install.
+ * Run by the HMI plugin from About (reboot into the other slot), and by the installer after an install.
  *
  * Until 2026-12-07 the request went to the car's gateway (ZGW), which passed it back to the head unit: its address was
  * stored by the installer, searched by broadcast and in the ARP table when it no longer answered, and still failed

@@ -160,7 +160,7 @@ void* g_consumedUser = 0;
 const char* const kSourceFile = "/fs/ram3/nbt-aa-source";       // nbt_knob: main source (hex) or "none"
 const char* const kPromptReq = "/fs/ram3/nbt-aa-prompt";         // here: a prompt waits, b8 wanted
 const char* const kPromptReady = "/fs/ram3/nbt-aa-prompt-ready"; // nbt_knob: b8 is built
-const char* const kPromptMuteFile = "/var/opt/hmi/data/rw/NbtWiredAutoRT/prompts-mute"; // Advanced: always mute via b8
+const char* const kPromptMuteFile = "/var/opt/hmi/data/rw/NbtWiredAutoRT/prompts-mute"; // by hand: always mute via b8
 const long long kPromptWaitMs = 2500, kPromptTailMs = 800;
 unsigned g_aaSource = 0xf3;        // NBT_AUX_SOURCE: Android Auto's source (f6 until 2026-12-06)
 bool g_elsewhere = false;          // prompts go to the prompt output (decided between prompts), under g_mx
@@ -177,7 +177,7 @@ int streamFor(uint8_t ch) { return ch == 9 ? S_MEDIA : ch == 8 ? S_GUIDE : ch ==
 
 void clamp(int& v) { if (v > 32767) v = 32767; else if (v < -32768) v = -32768; }
 
-// "Audio gain" (Advanced, user 2026-12-06; range -24 .. +24 dB and live scroll 2026-12-08): audio-gain in the package,
+// "Audio gain" (Settings, user 2026-12-06; range -24 .. +24 dB and live scroll 2026-12-08): audio-gain in the package,
 // in dB (-24 .. +24 in 3 dB steps; none = 0 dB, the level as before), plus /fs/ram3/nbt-aa-gain in RAM while turning
 // the gauge (polled every 50 ms outside the audio thread for real-time feedback). Scales the mixed output (media and
 // prompts, not calls, which go through the car's own call path) at once.

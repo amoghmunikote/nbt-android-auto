@@ -30,10 +30,9 @@ speakers, driven by the iDrive controller, with navigation in your instrument cl
 ### Android Auto
 
 - **Full screen**, 1280×480, up to 60 fps, with dark maps when the headlights are on.
-- **Starts by itself** when the phone is plugged in, and comes back after a replug or a car restart.
+- **Starts by itself** when the car starts with the phone plugged in.
 - **Google Assistant** on the steering wheel's voice button, using the car's microphone.
 - **The car's GPS**: navigation gets the car's position, heading and speed.
-- **Adjustable interface size**, from 100 to 200 DPI.
 
 ### Sound
 
@@ -143,37 +142,19 @@ Android Auto opens by itself. You can also find it under <kbd>MENU</kbd> → **M
 
 ## Settings
 
-On the Android Auto screen press <kbd>OPTION</kbd> → **Settings**. Options marked **\*** apply after a reboot.
+On the Android Auto screen press <kbd>OPTION</kbd> → **Settings**. Everything is on that one page.
 
 | Setting | What it does |
 |---|---|
-| Connect automatically when a device is plugged in | Off: the phone waits until you open the Android Auto page |
-| Listen to Android Auto | Makes Android Auto the car's audio source |
-| Resume playback when coming back | Continues the music when you return to Android Auto |
-
-**Settings → Advanced**
-
-| Setting | What it does |
-|---|---|
-| Open when connected | Never, at startup, or always |
 | Resume playback when connected | Starts the music with each new connection |
-| Voice button starts the Assistant | Off: the button stays BMW voice control |
+| Resume playback when coming back | Continues the music when you return to Android Auto |
 | Audio gain | −24 to +24 dB |
-| Android Auto DPI | Size of the interface, 100 to 200 |
-| Show volume changes in Android Auto | The volume bar |
-| Driver side | Automatic, left or right |
 | Color scheme | Automatic, day or night |
-| Always mute audio when announcing navigation | Silences the music during prompts instead of lowering it |
-| Use entire display width \* | Full width or the split-screen size |
-| Decode picture from device in software \* | Fallback if hardware decoding misbehaves |
-| Limit display rate to 30 FPS \* | Asks the phone for 30 fps |
-| Show frame rate overlay | Frames per second on screen |
-| Logging | Keeps logs across restarts |
-| Restore audio source when disconnected | Returns to what played before |
-| Hide Android Auto picture (debug) | For development |
-| Reset values / Reboot | Restore defaults, or restart the head unit |
+| Reset settings | Restores the defaults |
+| About | The version in each slot, and switching between them |
 
-**Settings → About** shows the version in each slot and switches between them.
+The rest is fixed: full width at 60 fps with hardware decoding, 150 DPI, driver side from the car, the volume bar on,
+music lowered (not muted) under navigation speech, and the previous audio source restored after a disconnect.
 
 A few options are plain files in `/var/opt/hmi/data/rw/NbtWiredAutoRT/` (create them over SSH):
 
@@ -203,6 +184,7 @@ Wireless Android Auto (over Wi-Fi) is not part of this project.
 
 | Problem | Try |
 |---|---|
+| A phone plugged in while driving does not connect | Open **Android Auto** under **Multimedia**; only a phone that is there at startup connects by itself |
 | No Android Auto entry under Multimedia | Check the `REMOTE_HMI` and `TERMINAL_UI` coding, then restart the head unit |
 | The phone only charges | Use a data cable, unlock the phone, check that Android Auto is enabled on it |
 | "Reconnect the phone" | Unplug it for more than 10 seconds |

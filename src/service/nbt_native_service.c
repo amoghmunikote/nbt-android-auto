@@ -18,7 +18,6 @@
  *   decoder.720   full screen 1280x480 (the default); without it, or with split800, Android Auto gets 800x480
  *   split800      the picture at the left edge, iDrive's split screen on the right
  *   decoder.60fps 60 frames a second (boot.sh: unless decoder.30fps)
- *   gate.mode     only touch the phone after the HMI page was opened
  *
  * Status for the HMI: status.txt (private) and /fs/ram3/nbt-aa-state (world readable), see report().
  * Exit status: 2 = wrong arguments, not root, runtime directory missing or service already running; otherwise 0.
@@ -41,9 +40,8 @@
 #define HMI_STATE_FILE NBT_RAM_STATE
 #define HMI_STEP_FILE NBT_RAM_STEP
 #define HMI_REQUEST_FILE NBT_RAM_REQUEST
-/* "Connect automatically" unticked in iDrive's menu (aa_entry_plugin): the package's gate-on, looked at
- * before every connection, so the setting applies without a restart */
-#define GATE_FILE NBT_SET_GATE_ON
+/* how long after the service started a phone still counts as "plugged in at startup" */
+#define STARTUP_PHONE_MS 30000
 #define SYSTEM_LIBRARY_PATH "/opt/sys/lib:/lib:/usr/lib"
 #define SESSION_LIBRARY_PATH "/opt/mm/lib/cinemo:/opt/mm/lib:/lib:/usr/lib"
 #define DECODER_LIBRARY_PATH "/proc/boot:/lib:/usr/lib:/opt/sys/lib"
@@ -116,7 +114,7 @@ static void end(Child* c)
 /* ---- the programs' logs ------------------------------------------------------------------------------------------
  * Each log starts with one line saying what wrote it ("so we know what we are debugging"): the log's
  * name, the date, the package version and slot (NBT_AA_VERSION / NBT_AA_SLOT, from boot.sh) and the command line.
- * Persistent logging (Advanced > Logging, off by default; boot.sh sets NBT_AA_LOG_DIR to the package's
+ * Persistent logging (session-logs in the package, off by default; boot.sh sets NBT_AA_LOG_DIR to the package's
  * logs folder when it is on): the session programs' logs (LOG_KINDS) go there instead of RAM, written as they happen,
  * so they survive a crash or a sudden restart of the head unit (car: a graphics driver crash, and the
  * session's logs were gone with the RAM). That folder and the one of the start before (logs.prev, boot.sh) are kept
@@ -716,7 +714,7 @@ static void drive_side(void)
     }
 }
 
-/* ---- "Android Auto DPI" (Advanced, user 2026-12-08) ------------------------------------------------------------------ */
+/* ---- Android Auto DPI (interface-dpi, by hand) ----- ------------------------------------------------------------------ */
 
 /* The size of the phone's interface: the density in the service discovery (NBT_VID_DPI for the core, its fields 5 and
  * 9: patches/nbt-aad-sdr_builder-pixel-aspect.patch). Decided before every Android Auto session: the package file
@@ -804,7 +802,10 @@ int main(int argc, char** argv)
     long long absent_since = 0;
     char bus_text[16], device_text[16];
     Child lease = {0, 0, 0};   /* accessory_window: keeps the stock USB stack from claiming the phone */
-    int gate = 0, dmode = 0, split = 0; /* mode switches */
+    int dmode = 0, split = 0; /* mode switches */
+    /* a phone connects by itself only at startup: one plugged in later waits for the Android Auto page */
+    int ask = 0, seen = 0; /* ask: the page has to be opened; seen: a phone is there */
+    long long startup_until = 0;
     int dmode_sharp = 1, dmode_want60 = 1; /* decoder mode display shape and frame rate */
     unsigned session = 0;
     char ndecargs[160], *ndargv[24];
@@ -904,7 +905,6 @@ int main(int argc, char** argv)
     setenv("NBT_RX_TIMEOUT_S", "15", 1);
 
     /* ---- mode switches (files in the runtime directory) ---- */
-    gate = access("gate.mode", F_OK) == 0;
     /* decoder mode: the picture is decoded and shown by nbt_decoder (src/video: the car's hardware
      * H.264 decoder or FFmpeg on the CPU, shown through the car's INvVideo in iDrive's EARLYVIDEO window); the window
      * hides itself while /fs/ram3/nbt-aa-hidden exists. decoder.args: extra arguments for nbt_decoder (one line, after
@@ -1028,6 +1028,8 @@ int main(int argc, char** argv)
         }
     }
 
+    startup_until = ms() + STARTUP_PHONE_MS;
+
     /* ---- one Android Auto session per loop pass ---- */
     while (!stopping && alive(&lease)) {
         if (!able) {
@@ -1035,9 +1037,11 @@ int main(int argc, char** argv)
             sleep(1);
             continue;
         }
-        /* Optional HMI gate (file gate.mode in the runtime directory): the phone is only touched after the Android Auto
-         * page in the HMI was opened, which creates /fs/ram3/nbt-aa-request (see src/hmi/aa_entry_plugin.cpp). */
-        if ((gate || access(GATE_FILE, F_OK) == 0) && access(HMI_REQUEST_FILE, F_OK)) {
+        /* After startup the phone is only touched once the Android Auto page was opened, which creates
+         * /fs/ram3/nbt-aa-request (see src/hmi/aa_entry_plugin.cpp). */
+        if (!seen && ms() >= startup_until)
+            ask = 1;
+        if (ask && access(HMI_REQUEST_FILE, F_OK)) {
             find_phone(&bus, &device);
             report("waiting_for_hmi", session);
             sleep(1);
@@ -1051,15 +1055,20 @@ int main(int argc, char** argv)
                 absent_since = ms();
             if (ms() - absent_since > 10000) {
                 resets = 0;
-                /* manual connection: the press on "Use ..." was for that phone; the next one waits for another */
-                if (access(GATE_FILE, F_OK) == 0 && unlink(HMI_REQUEST_FILE) == 0)
-                    printf("[native] phone gone: the HMI request is used up\n");
+                /* unplugged: the next phone waits for the page (once, so that a request made afterwards stays) */
+                if (seen) {
+                    seen = 0;
+                    ask = 1;
+                    unlink(HMI_REQUEST_FILE);
+                    printf("[native] phone gone: the next one connects from the Android Auto page\n");
+                }
             }
             report(g_phone_present ? "several_devices" : "waiting_for_phone", session);
             sleep(1);
             continue;
         }
         absent_since = 0;
+        seen = 1;
         /* The last attempt failed (user 2026-11-12: after "Restart Android Auto" the phone often did not come back until
          * it was replugged): reset its USB port, the software version of pulling the cable, and try again. "Reconnect the
          * phone" only after 3 resets in a row; a real unplug (> 10 s) or a good session starts the count again. */

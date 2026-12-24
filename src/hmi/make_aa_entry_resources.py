@@ -36,7 +36,6 @@ GERMAN = {
     19: 'Dienst neu starten',
     20: 'Dienst startet neu',
     21: 'System neu starten',
-    22: 'Head Unit jetzt neu starten?',
     23: 'Jetzt neu starten',
     24: 'Startet neu ...',
     25: 'Erst 30 s nach dem Start',
@@ -54,34 +53,20 @@ GERMAN = {
     40: 'Decoder',
     46: 'Bitte System neu starten',
     50: 'Einstellungen',
-    51: 'Erweitert',
-    52: 'Zuruecksetzen',
-    53: 'Alle Werte zuruecksetzen?',
+    52: 'Einstellungen zuruecksetzen',
+    53: 'Alle Einstellungen zuruecksetzen?',
     54: 'Ja',
     55: 'Nein',
     56: 'Neustart',
-    59: 'Android Auto hoeren',
     62: 'Einstellungen',
     63: 'Einstellungen',
     67: 'OPTION druecken fuer',
     68: 'Einstellungen.',
     69: 'Einstellungen.',
     79: 'Einstellungen.',
-    # Advanced (2026-12-06): the note, the selection rows (by the choice), the voice row, the
-    # selection pages' titles (aa_entry_plugin.cpp kChoices)
-    80: 'Optionen mit * gelten nach Neustart (unten)',
-    81: 'Bei Verbindung oeffnen: Nie',
-    82: 'Bei Verbindung oeffnen: Beim Start',
-    83: 'Bei Verbindung oeffnen: Immer',
-    93: 'Fahrerseite: Automatisch',
-    94: 'Fahrerseite: Links',
-    95: 'Fahrerseite: Rechts',
     96: 'Farbschema: Automatisch',
     97: 'Farbschema: Tag',
     98: 'Farbschema: Nacht',
-    102: 'Sprachtaste startet Google Assistant',
-    105: 'Bei Verbindung oeffnen',
-    107: 'Fahrerseite',
     108: 'Farbschema',
     # About (Settings, user 2026-12-06)
     144: 'Info',
@@ -93,9 +78,6 @@ GERMAN = {
     151: 'Neu starten und Slot B verwenden',
     152: 'Head Unit neu starten und Slot A verwenden?',
     153: 'Head Unit neu starten und Slot B verwenden?',
-    # Logging (Advanced, page 56, user 2026-12-07): the row and title, the note on the * (the checkbox's text is in the XML)
-    162: 'Protokollierung',
-    163: '* Gilt nach einem Neustart',
 }
 ENGLISH = {
     1: 'Android Auto',
@@ -119,7 +101,6 @@ ENGLISH = {
     19: 'Restart service',
     20: 'Service restarting',
     21: 'Restart system',
-    22: 'Reboot head unit now?',
     23: 'Restart now',
     24: 'Rebooting ...',
     25: 'Not yet: 30 s after boot',
@@ -137,33 +118,20 @@ ENGLISH = {
     40: 'Decoder',
     46: 'Please restart the system',
     50: 'Settings',
-    51: 'Advanced',
-    52: 'Reset',
-    53: 'Reset all values?',
+    52: 'Reset settings',
+    53: 'Reset all settings?',
     54: 'Yes',
     55: 'No',
     56: 'Reboot',
-    59: 'Listen to Android Auto',
     62: 'Settings',
     63: 'Settings',
     67: 'Press OPTION for',
     68: 'Settings.',
     69: 'Settings.',
     79: 'Settings.',
-    # Advanced (2026-12-06): see the German texts above
-    80: 'Options marked * apply after a reboot (last entry)',
-    81: 'Open when connected: Never',
-    82: 'Open when connected: At startup',
-    83: 'Open when connected: Always',
-    93: 'Driver side: Automatic',
-    94: 'Driver side: Left',
-    95: 'Driver side: Right',
     96: 'Color scheme: Automatic',
     97: 'Color scheme: Day',
     98: 'Color scheme: Night',
-    102: 'Voice button starts Google Assistant',
-    105: 'Open when connected',
-    107: 'Driver side',
     108: 'Color scheme',
     # About (Settings, user 2026-12-06; 145..148 the user's words, 2026-12-07)
     144: 'About',
@@ -175,22 +143,14 @@ ENGLISH = {
     151: 'Reboot and use slot B',
     152: 'Reboot head unit and use slot A?',
     153: 'Reboot head unit and use slot B?',
-    # Logging (Advanced, page 56, user 2026-12-07): the row and title, the note on the * (the checkbox's text is in the XML)
-    162: 'Logging',
-    163: '* Applies after a reboot',
 }
-# "Audio gain" (Advanced, user 2026-12-08): the gauge's text by its value, -24 .. +24 dB in 3 dB steps
+# "Audio gain" (user 2026-12-08): the gauge's text by its value, -24 .. +24 dB in 3 dB steps
 # (aa_entry_plugin.cpp kGain: GAIN_FIRST + step; 175 .. 191, 183 = 0 dB)
 GAIN_FIRST = 175
 for texts, prefix in ((ENGLISH, 'Audio gain'), (GERMAN, 'Lautstaerke')):
     for i in range(17):
         db = -24 + 3 * i
         texts[GAIN_FIRST + i] = '%s: %s dB' % (prefix, '0' if db == 0 else '%+d' % db)
-# "Android Auto DPI" (Advanced): the gauge's text by its value, 100 .. 200 in steps of 10 (kDpi: 164 .. 174, 169 = 150)
-DPI_FIRST = 164
-for texts in (ENGLISH, GERMAN):
-    for i in range(11):
-        texts[DPI_FIRST + i] = 'Android Auto DPI: %d' % (100 + 10 * i)
 # The status lines once more for the full-screen page (state 13, iDrive's TerminalUI type; user 2026-12-04): there an
 # element of iDrive's covers the line's start, so these copies start with HOLD_PAD spaces. Ids HOLD_FIRST.. in the
 # order of HOLD_STATUS; the plugin maps them the same way (aa_entry_plugin.cpp, kHoldPadFirst).

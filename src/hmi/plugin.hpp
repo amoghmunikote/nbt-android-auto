@@ -12,8 +12,8 @@
 //     (one look for every status), the picture flag cleared (/fs/ram3/nbt-aa-hidden removed): the
 //     picture while a session runs, else the connection status (from /fs/ram3/nbt-aa-state, written by native_service
 //     at least every 2 s) and "Press OPTION for ... Settings" under it. Its focus creates /fs/ram3/nbt-aa-request
-//     (native_service waits for it while "Connect automatically" is off: gate-on in the package).
-//   - OPTION there: iDrive's option panel with Settings (40), Advanced (42) and "Reset values" (44) behind it
+//     (native_service waits for it before connecting a phone plugged in after startup).
+//   - OPTION there: iDrive's option panel with Settings (40) and "Reset settings" (44) behind it
 //   - brings Android Auto to the front: iDrive is moved to the inert hold state 13, where controller turns /
 //     pushes / tilts do nothing in iDrive (nbt_knob forwards them to the phone). Same idea as the NBT-AAD reference
 //     rhmiapp state 13 and iDrive's own state for it.
@@ -21,9 +21,8 @@
 //     after BACK / tilts, no more nbt_knob guards)
 //   - MENU / MEDIA / NAV / COM / MAP / OPTION leave the page the iDrive way: the picture hides, the session keeps running
 //     in the background; the entry brings it back at once.
-//   - "Reboot" (Advanced; page 33 asks, Yes leads to the inert page 34, No back to 42): reboots the head unit with nbt_reset
+//   - "Reboot and use slot B / A" (About; page 53 asks, Yes leads to the inert page 34, No back to About): reboots the head unit with nbt_reset
 //     (UDS 11 01 to the head unit's own diagnostic server).
-//   - "Logging" (Advanced, page 56): persistent logging on / off and, in grey, what it has kept (below).
 // Hold states 13..20 are nested (see "hold states" below). Loop guard: at most 10 hold events per minute.
 // ABI as in the earlier image test plugin (vehicle-tested PluginApp ctor, addHandler(state,1,...) focus events, post()).
 // Checked in this car's libraries: PluginApp::triggerEvent(unsigned), updateModel(unsigned, TextID const&),
@@ -124,7 +123,7 @@ void oeProcessLeaveBack(Entry* e);
 // Page 34 says why nothing happens: a guard's reason, or nbt_reset's result. nbt_reset runs through /bin/sh, which
 // writes its exit code to /fs/ram3/nbt-reboot.rc; a Runnable on the HMI thread polls that file every 500 ms for 20 s.
 // nbt_reset's output: /fs/ram3/nbt-reboot.log.
-const unsigned kSysAskState=33, kSysGoState=34, kSysModel=85;
+const unsigned kSysGoState=34, kSysModel=85;
 enum { kTxtSysRestarting=24, kTxtSysTooEarly=25, kTxtSysRunning=26, kTxtSysOpenAgain=27, kTxtSysNoGateway=28,
        kTxtSysRefused=29, kTxtSysNoAnswer=30 };
 const char* const kSysRc=NBT_RAM_REBOOT_RC;
@@ -157,7 +156,6 @@ public:
     }
 };
 extern int g_sysHandlerObject;
-bool sysAskFocus(void*,const bmw::Parcel& p);
 bool slotAskFocus(void*,const bmw::Parcel& p);
 bool sysGoFocus(void*,const bmw::Parcel& p);
 extern Entry entry;

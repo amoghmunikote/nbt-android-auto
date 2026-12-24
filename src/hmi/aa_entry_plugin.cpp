@@ -201,22 +201,18 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     bmw::PluginApp* app=new bmw::PluginApp(d,bmw::BasicString<char>(name),p,c);
     entry.app=app;entry.stopping=false;entry.polling=false;entry.checker.e=&entry;entry.checker.pending=false;entry.verifier.e=&entry;entry.verifier.pending=false;
     entry.focusMask=entry.visibleMask=0;
-    entry.backAdvanced.app=app;entry.backAbout.app=app;
+    entry.backSettings.app=app;entry.backAbout.app=app;
     entry.target.app=app;entry.target.e=&entry;entry.target.active=false;
     bmw::ActionDelegate onSettings={&entry,&Entry::settingsFocus};
-    bmw::ActionDelegate onAdvanced={&entry,&Entry::advancedFocus};
     bmw::ActionDelegate onReset={&entry,&Entry::resetFocus};
     app->addHandler(kSettingsState,kFocus,onSettings);
-    app->addHandler(kAdvancedState,kFocus,onAdvanced);
     app->addHandler(kResetState,kFocus,onReset);
     for(int i=0;i<kBoxCount;++i){
         bmw::ActionDelegate onBox={&entry.boxSlots[i],&Entry::boxAction};
         app->addHandler(kBoxes[i].action,onBox);
     }
-    bmw::ActionDelegate onListen={&entry,&Entry::listenAction};
     bmw::ActionDelegate onYes={&entry,&Entry::resetYes};
     bmw::ActionDelegate onNo={&entry,&Entry::resetNo};
-    app->addHandler(kListenAction,onListen);
     bmw::ActionDelegate onOpenApp={&entry,&Entry::openAppAction};
     app->addHandler(kOpenAppAction,onOpenApp);
     bmw::ActionDelegate onTui={&entry,&Entry::tuiAction};
@@ -231,20 +227,14 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
                 app->addHandler(kChoices[c].firstAction+i,onChoice);
             }
     }
-    bmw::ActionDelegate onRebootNo={&entry,&Entry::rebootNo};
-    app->addHandler(kRebootNo,onRebootNo);
     bmw::ActionDelegate onGain={&entry,&Entry::gainAction};
     app->addHandler(kGainAction,onGain);
     bmw::ActionDelegate onGainChange={&entry,&Entry::gainChangeAction};
     app->addHandler(kGainChangeAction,onGainChange);
-    bmw::ActionDelegate onDpi={&entry,&Entry::dpiAction};
-    app->addHandler(kDpiAction,onDpi);
     bmw::ActionDelegate onAbout={&entry,&Entry::aboutFocus};
     app->addHandler(kAboutState,kFocus,onAbout);
     bmw::ActionDelegate onSlotNo={&entry,&Entry::slotNo};
     app->addHandler(kSlotNo,onSlotNo);
-    bmw::ActionDelegate onLogging={&entry,&Entry::loggingFocus};
-    app->addHandler(kLogState,kFocus,onLogging);
     for(unsigned i=0;i<kHoldCount;++i){
         bmw::ActionDelegate onHold={&entry.slots[i],&Entry::holdFocus};
         bmw::ActionDelegate onHoldVisible={&entry.slots[i],&Entry::holdVisibility};
@@ -252,9 +242,7 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
         app->addHandler(kHoldState+i,kVisible,onHoldVisible);  // type 11 = VISIBLE, as BMW's ActiveSeating registers it
     }
     g_sysApp=app;
-    bmw::ActionDelegate onSysAsk={&g_sysHandlerObject,&sysAskFocus};
     bmw::ActionDelegate onSysGo={&g_sysHandlerObject,&sysGoFocus};
-    app->addHandler(kSysAskState,kFocus,onSysAsk);
     app->addHandler(kSysGoState,kFocus,onSysGo);
     bmw::ActionDelegate onSlotAsk={&g_sysHandlerObject,&slotAskFocus};
     app->addHandler(kSlotAskState,kFocus,onSlotAsk);
@@ -287,7 +275,7 @@ void destroy(bmw::IPluginApp* p) {
     g_cds.unsubscribe();
     g_cds.app=0;
     entry.checker.e=0;entry.verifier.e=0;entry.redirectCheck.e=0;entry.keyWatch.e=0;
-    entry.backAdvanced.app=0;entry.backAbout.app=0;entry.target.active=false;entry.target.app=0;g_sysApp=0;
+    entry.backSettings.app=0;entry.backAbout.app=0;entry.target.active=false;entry.target.app=0;g_sysApp=0;
     bmw::PluginApp* app=reinterpret_cast<bmw::PluginApp*>(p);
     // BMW's PluginApp::~PluginApp() only calls deactivate() in state 2 (active) and skips stop(); call stop()
     // explicitly so PluginAppHandler drains and dispatcher->unregister() always runs (no-op if already stopped).

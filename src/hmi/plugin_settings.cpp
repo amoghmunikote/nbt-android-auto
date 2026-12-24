@@ -26,18 +26,6 @@ int gaugeStep(int v,int min,int step,int n) {
     return (v-min+step/2)/step;
 }
 
-// kDpi with its default: boot.sh's DPI (its nearest step), 150 when unknown (the service not started yet)
-Choice dpiChoice() {
-    Choice c=kDpi;
-    char b[16]={0};const int fd=open(kDpiBoot,O_RDONLY);
-    if(fd>=0){
-        const int n=read(fd,b,sizeof(b)-1);close(fd);
-        const int dpi=n>0?atoi(b):0;
-        if(dpi>0)c.def=gaugeStep(dpi,kDpiMin,kDpiStep,c.n);
-    }
-    return c;
-}
-
 int choiceGet(const Choice& c) {
     char path[128];pkgPath(c.file,path,sizeof(path));
     char b[16]={0};const int fd=open(path,O_RDONLY);
@@ -66,23 +54,6 @@ void writeGainLive(int i) {
     if(write(fd,b,(size_t)n)!=n){}
     close(fd);
     rename(tmp,kGainLive);
-}
-
-// the session logs and the bytes of one logs folder (missing: nothing)
-void logCount(const char* dir,int* sessions,long long* bytes) {
-    DIR* d=opendir(dir);
-    if(!d)return;
-    struct dirent* e;
-    while((e=readdir(d))!=0){
-        char path[200];snprintf(path,sizeof(path),"%s/%s",dir,e->d_name);
-        struct stat st;
-        if(stat(path,&st)!=0||!S_ISREG(st.st_mode))continue;
-        *bytes+=st.st_size;
-        const char* n=e->d_name;   // capture-<session>.log (not the -last copies)
-        const char* rest=!strncmp(n,"capture-",8)?n+8:0;
-        if(rest&&*rest>='0'&&*rest<='9')++*sessions;
-    }
-    closedir(d);
 }
 
 }  // namespace plug

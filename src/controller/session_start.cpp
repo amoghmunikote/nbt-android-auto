@@ -57,12 +57,12 @@ void playSwitchIfNeeded(nbt::most::Client& most) {
     requestSource(most, g_auxSource);
 }
 
-// --- "Restore audio source" (Advanced): when a session ends, the source it started on comes back ---
+// --- "Restore audio source": when a session ends, the source it started on comes back ---
 // The main source when a session starts (from 100E's table: radio, Bluetooth, AUX, ... or none) is kept; when that
 // session ends while Android Auto's source still plays, nbt_knob switches back to it (053, as to f6), or
 // removes Android Auto's source (054) when there was none. A session that drops for less than 5 s and comes back (USB
 // reconnect) is the same session. Not when the session started on Android Auto's source already, nor when the driver
-// chose another source meanwhile. On by default; unticked: restore-source-off in the package (the plugin's checkbox).
+// chose another source meanwhile. On by default; unticked: restore-source-off in the package (by hand).
 static const char* const kRestoreSourceOff = NBT_SET_RESTORE_SOURCE_OFF;
 
 static bool g_sessionUp = false;               // the last state seen (sessionRunning)

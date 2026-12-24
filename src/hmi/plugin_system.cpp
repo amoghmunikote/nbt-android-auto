@@ -43,12 +43,6 @@ static SysPoll g_sysPoll;
 
 int g_sysHandlerObject=0;   // a null delegate object makes the HMI skip the handler (seen in the car)
 
-bool sysAskFocus(void*,const bmw::Parcel& p) {
-    bool focused=false;p.readBool(focused);
-    if(focused){g_sysAsk=mono_s();g_pendingSlot=0;plog("system restart page focus",1);}
-    return true;
-}
-
 bool slotAskFocus(void*,const bmw::Parcel& p) {
     bool focused=false;p.readBool(focused);
     if(focused){g_sysAsk=mono_s();g_pendingSlot=g_aboutSlot;plog("reboot and use a slot: page focus, slot",g_aboutSlot);}
@@ -60,7 +54,7 @@ bool sysGoFocus(void*,const bmw::Parcel& p) {
     if(!focused)return true;
     const long t=mono_s();
     if(t<kSysBootGuard){plog("system restart ignored: less than 30 s after boot",0);sysShow(kTxtSysTooEarly);return true;}
-    if(t-g_sysAsk>kSysAskWindow){plog("system restart ignored: page 33 not opened just before",0);sysShow(kTxtSysOpenAgain);return true;}
+    if(t-g_sysAsk>kSysAskWindow){plog("system restart ignored: the question page not opened just before",0);sysShow(kTxtSysOpenAgain);return true;}
     if(t-g_sysLastRun<kSysRepeatGuard){plog("system restart ignored: already started",0);sysShow(kTxtSysRunning);return true;}
     g_sysLastRun=t;
     if(g_pendingSlot){   // "Reboot and use slot B / A": from this reboot on

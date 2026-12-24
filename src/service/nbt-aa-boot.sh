@@ -19,6 +19,14 @@ V=`sed 1q $S/version 2>/dev/null`
 echo "version ${V:-unknown} (${S##*/})"
 # first (2026-12-06): disabled starts nothing
 if test -e $P/disabled; then echo 'disabled'; exit 0; fi
+# Settings that are no longer in iDrive's menu: what was chosen there before is cleared, once, so the defaults apply.
+# The files still work when set by hand afterwards.
+if test ! -e $P/one-page-settings; then
+  rm -f $P/gate-on $P/split800 $P/decoder.sw $P/decoder.30fps $P/decoder.showfps $P/decoder.novolume \
+    $P/decoder.debuginteraction $P/restore-source-off $P/voice-off $P/session-logs $P/prompts-mute \
+    $P/interface-dpi $P/drive-side $P/open-on-connect
+  touch $P/one-page-settings
+fi
 # One service at a time: native_service's lock, with its pid in it (2026-12-13). A lock whose pid is gone was left by a
 # native_service that was killed or crashed (it removes the lock only when it ends normally): no service would start
 # again until a reboot. Its programs keep running without it (each in a process group of its own), so they are stopped
@@ -40,12 +48,6 @@ chmod 700 $R
 for f in native_service nbt_knob accessory_window; do
   cp $S/$f $R/$f && chmod 700 $R/$f
 done
-# No gate (user 2026-11-12): the phone is taken at once, the session runs in the background and the picture stays hidden
-# (/fs/ram3/nbt-aa-hidden) until the Android Auto page is opened. The old behaviour (phone only after the page was opened
-# once): touch $P/gate-on ("Connect automatically" unticked in iDrive's menu; native_service looks at it before every
-# connection, so this copy only matters for older native_service builds)
-rm -f $R/gate.mode
-if test -e $P/gate-on; then touch $R/gate.mode; echo 'gate on'; fi
 # nbt_decoder (FFmpeg or the car's hardware decoder, the car's video path, src/video) shows the picture,
 # at 60 fps. touch $P/decoder.30fps = 30 fps, $P/decoder.args = extra arguments, $P/decoder.stale = ms without a picture
 # before its window hides (default 5000). In $R, decoder.mode and decoder.60fps tell native_service and nbt_knob.
@@ -76,8 +78,8 @@ fi
 # picture: full screen; with split800 ("16:9" on the HMI page) at the left edge, iDrive's split screen on the right
 rm -f $R/split800
 if test -e $P/split800; then touch $R/split800; fi
-# The size of the phone's interface: 150 DPI, own value in $P/mode.dpi. Advanced > Android Auto DPI shows it while the
-# package has no interface-dpi; native_service takes that file before every session
+# The size of the phone's interface: 150 DPI, own value in $P/mode.dpi. native_service takes the package's
+# interface-dpi (by hand) over it before every session
 DPI=150
 if test -f $P/mode.dpi; then DPI=`sed 1q $P/mode.dpi`; fi
 echo $DPI > /fs/ram3/nbt-aa-dpi-boot
@@ -90,7 +92,7 @@ L=$P/logs
 rm -r $L.prev 2>/dev/null
 if test -d $L; then mv $L $L.prev; fi
 mkdir -p $L
-# Persistent logging (Advanced > Logging, user 2026-12-07; session-logs in the package, off by default): the session
+# Persistent logging (user 2026-12-07; session-logs in the package, by hand, off by default): the session
 # programs' logs (nbt_androidauto, nbt_decoder, ...) and native.log are written straight into $L instead
 # of RAM, line by line, so they reach a crash or a sudden restart (car 2026-12-07: a graphics driver crash restarted
 # the head unit and the session's logs were gone with the RAM). native_service writes them there (NBT_AA_LOG_DIR) and
