@@ -155,29 +155,19 @@ class Button(RoundBox):
 class Field(tk.Frame):
     """a caption and under it a text field"""
 
-    def __init__(self, parent, ui, caption, value='', secret=False):
+    def __init__(self, parent, ui, caption, value=''):
         super().__init__(parent, bg=parent['bg'])
         ui.label(self, caption, 9, MUTED).pack(anchor='w', pady=(0, ui.px(5)))
         self.box = RoundBox(self, ui.px(8), FIELD, LINE, ui.px(1), height=ui.px(40), width=ui.px(80))
         self.box.pack(fill='x')
         self.value = tk.StringVar(value=value)
-        self.entry = tk.Entry(self.box, textvariable=self.value, show='\u2022' if secret else '', bg=FIELD, fg=TEXT,
+        self.entry = tk.Entry(self.box, textvariable=self.value, bg=FIELD, fg=TEXT,
                               disabledbackground=FIELD, disabledforeground=FAINT, insertbackground=TEXT, bd=0,
                               highlightthickness=0, font=ui.font(11), selectbackground=ACCENT, width=1)
-        left, right = ui.px(12), ui.px(60) if secret else ui.px(12)
-        self.entry.place(x=left, y=ui.px(4), relwidth=1, width=-left - right, height=ui.px(32))
+        self.entry.place(x=ui.px(12), y=ui.px(4), relwidth=1, width=-2 * ui.px(12), height=ui.px(32))
         self.entry.bind('<FocusIn>', lambda _e: self.box.paint(border=ACCENT))
         self.entry.bind('<FocusOut>', lambda _e: self.box.paint(border=LINE))
         self.value.trace_add('write', lambda *_a: self.box.paint(border=ACCENT if self.box.border == BAD else None))
-        if secret:
-            self.eye = tk.Label(self.box, text='Show', bg=FIELD, fg=MUTED, font=ui.font(9), cursor='hand2')
-            self.eye.place(relx=1, x=-ui.px(12), rely=.5, anchor='e')
-            self.eye.bind('<Button-1>', lambda _e: self.reveal())
-
-    def reveal(self):
-        hidden = bool(self.entry['show'])
-        self.entry.configure(show='' if hidden else '\u2022')
-        self.eye.configure(text='Hide' if hidden else 'Show')
 
     def complain(self):
         self.entry.focus_set()
@@ -253,7 +243,7 @@ class Window:
         self.place(root, None)
         root.deiconify()
         root.bind('<Configure>', self.resized)
-        self.password.entry.focus_set()
+        self.go.focus_set()
         self.pump()
 
     # ---------------------------------------------------------------- helpers
@@ -336,24 +326,17 @@ class Window:
         body = card.body
         self.label(body, 'Connect to the car', 12, bold=True).pack(anchor='w')
         self.wrapping(self.label(body, core.tr('intro'), 10, MUTED)).pack(fill='x', pady=(px(3), px(14)))
-        row = tk.Frame(body, bg=CARD)
-        row.pack(fill='x')
-        row.columnconfigure((0, 1), weight=1, uniform='half')
-        self.host = Field(row, self, core.tr('host'), args.host)
-        self.host.grid(row=0, column=0, sticky='ew', padx=(0, px(7)))
-        self.password = Field(row, self, core.tr('password'), secret=True)
-        self.password.grid(row=0, column=1, sticky='ew', padx=(px(7), 0))
-        self.password.entry.bind('<Return>', lambda _e: self.install())
+        self.host = Field(body, self, core.tr('host'), args.host)
+        self.host.pack(fill='x')
+        self.host.entry.bind('<Return>', lambda _e: self.install())
         self.more = Button(body, self, '', self.advanced, 'link', 9, height=26, pad=2)
         self.more.pack(anchor='w', pady=(px(10), 0))
         self.extra = tk.Frame(body, bg=CARD)
-        self.port = Field(self.extra, self, core.tr('port'), str(args.port))
         self.user = Field(self.extra, self, core.tr('user'), args.user)
-        self.port.grid(row=0, column=0, sticky='ew', padx=(0, px(14)))
-        self.user.grid(row=0, column=1, sticky='ew', padx=(0, px(14)))
+        self.user.grid(row=0, column=0, sticky='ew', padx=(0, px(14)))
         slot = tk.Frame(self.extra, bg=CARD)
-        slot.grid(row=0, column=2, sticky='ew')
-        self.extra.columnconfigure((0, 1), weight=1, uniform='small')
+        slot.grid(row=0, column=1, sticky='ew')
+        self.extra.columnconfigure(0, weight=1)
         self.label(slot, core.tr('slot'), 9, MUTED).pack(anchor='w', pady=(0, px(5)))
         self.slots = {}
         for value, text in ((None, 'Automatic'), ('a', 'A'), ('b', 'B')):
@@ -361,9 +344,9 @@ class Window:
             self.slots[value].pack(side='left', padx=(0 if value is None else px(6), 0))
         self.wrapping(self.label(self.extra, 'Automatic installs into the slot that is not running, so the version you '
                                  'have now stays as a fallback.', 9, FAINT)).grid(
-            row=1, column=0, columnspan=3, sticky='ew', pady=(px(8), 0))
+            row=1, column=0, columnspan=2, sticky='ew', pady=(px(8), 0))
         self.choose(args.slot)
-        self.advanced(bool(args.slot) or args.port != core.DEFAULT_PORT or args.user != 'root')
+        self.advanced(bool(args.slot) or args.user != 'root')
 
         # what to do
         row = tk.Frame(page, bg=BG)
@@ -523,7 +506,7 @@ class Window:
             self.total = len(manifest['files'])
             self.write('Package: %s (%d files)' % (version, self.total))
             self.version.configure(text='Version ' + version.split('+')[0])
-            self.status('Ready', 'Enter the root password, then click %s.' % core.tr('install'), FAINT)
+            self.status('Ready', 'Click %s to start.' % core.tr('install'), FAINT)
         except Exception as exc:
             self.total = 0
             self.write('%s: payload: %s' % (core.tr('error'), exc))
@@ -544,25 +527,13 @@ class Window:
         core = self.core
         if self.busy:
             return
-        with_ssh = action != 'reboot' or bool(self.password.value.get() or self.args.key)
         if core.paramiko is None and action != 'reboot':
             self.status(core.tr('error'), core.tr('no_paramiko'), BAD)
             return
-        host, user, password = self.host.value.get().strip(), self.user.value.get().strip(), self.password.value.get()
+        host, user = self.host.value.get().strip(), self.user.value.get().strip()
         if not host:
             self.host.complain()
             self.status('IP address missing', 'The head unit usually answers at %s.' % core.DEFAULT_HOST, WARN)
-            return
-        if with_ssh and not password and not self.args.key:
-            self.password.complain()
-            self.status('Password missing', 'Enter the root password of the head unit.', WARN)
-            return
-        try:
-            port = int(self.port.value.get())
-        except ValueError:
-            self.advanced(True)
-            self.port.complain()
-            self.status('Port missing', 'The port is a number, usually %d.' % core.DEFAULT_PORT, WARN)
             return
         slot, args = self.slot, self.args
         self.busy, self.action, self.files, self.notes = True, action, 0, []
@@ -577,8 +548,14 @@ class Window:
         def work():
             nbt, problem = None, None
             try:
-                if with_ssh and core.paramiko is not None:
-                    nbt = core.Nbt(host, port, user, password=password or None, key_file=args.key, log=log)
+                try:
+                    if core.paramiko is not None:
+                        nbt = core.Nbt(host, args.port, user, password=None if args.key else args.password,
+                                       key_file=args.key, log=log)
+                except core.InstallError as exc:
+                    if action != 'reboot':
+                        raise
+                    log(core.tr('reboot_no_ssh') % exc)      # the gateway needs no login
                 if action == 'logs':
                     core.save_logs(nbt, log, extra, args.root)
                 elif action == 'install':

@@ -58,7 +58,7 @@ speakers, driven by the iDrive controller, with navigation in your instrument cl
 
 ### Installer
 
-- One window: IP address, root password, **Install**.
+- One window: check the IP address, click **Install**.
 - **Two slots (A/B)**: an update never overwrites the version you are running.
 - Every file is read back and compared before it is used.
 - **Makes SSH permanent**, so an unlock from a USB stick has to be done only once.
@@ -97,16 +97,9 @@ matter). In coding tools the unit shows as **HU_NBT**.
 
 1. **Download the installer** from this repository's **Releases** page, or [build it yourself](#building).
 2. **Connect** the laptop with the ENET cable and turn the ignition on.
-3. **Run** `NBT-Android-Auto-Installer.exe` and fill in:
-
-   | Field | Value |
-   |---|---|
-   | NBT IP address | `169.254.199.99` (the usual address) |
-   | Password | your head unit's root password |
-
-   **Advanced options** (port, user, slot) can stay as they are: port `22`, or `31` if nothing answers there, user
-   `root`, and the slot that is not running.
-
+3. **Run** `NBT-Android-Auto-Installer.exe`. The IP address is filled in with the usual one,
+   `169.254.199.99`. The installer knows the root password, which is the same on every NBT, and tries SSH on port `22`,
+   then `31`. **Advanced options** (user, slot) can stay as they are.
 4. Click **Install / Update** and wait for **Installed**.
 5. Click **Reboot head unit**.
 6. **Plug in the phone**, unlock it and accept Android Auto's prompts.

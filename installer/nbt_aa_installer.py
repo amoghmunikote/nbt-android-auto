@@ -2,7 +2,7 @@
 """NBT Android Auto installer.
 
 Writes the Android Auto package (service + iDrive's "Android Auto" page, opened from MENU > Multimedia) to a BMW NBT head unit over
-SSH. The user only enters the head unit's IP address and the root password; nothing is stored on the computer.
+SSH. The user only enters the head unit's IP address; the root password is the same on every NBT.
 
 What it changes on the head unit (and nothing else):
   SYS_DEBUG=0x01                              at an install, only when it reads 0: the head unit's own setting that
@@ -28,7 +28,6 @@ CLI:  python3 nbt_aa_installer.py --cli install|uninstall|logs|reboot [--host 16
 Needs: Python 3.8+ with tkinter (GUI) and paramiko (pip install paramiko). The release builds bundle both.
 """
 import argparse
-import getpass
 import hashlib
 import json
 import os
@@ -50,6 +49,7 @@ except ImportError:  # shown nicely by the GUI / CLI below
 APP_NAME = 'NBT Android Auto Installer'
 DEFAULT_HOST = '169.254.199.99'
 DEFAULT_PORT = 22
+DEFAULT_PASSWORD = 'ts&SK412'                   # root's on every NBT; --password for one that was changed
 STICK_PORT = 31                                 # SSH opened with the USB stick (HU Tool NBT-SSH)
 RT_DIR = '/var/opt/hmi/data/rw/NbtWiredAutoRT'
 PLUGIN_DIR = '/var/opt/hmi/data/rw/Plugins/NbtWiredAuto'
@@ -211,24 +211,23 @@ def payload_dir():
 # texts
 T = {
     'host': 'NBT IP address',
-    'port': 'Port',
     'user': 'User',
-    'password': 'Password',
     'install': 'Install / Update',
     'uninstall': 'Uninstall',
     'logs': 'Save diagnostic logs',
     'reboot': 'Reboot head unit',
-    'intro': 'Connect the laptop to the car via Ethernet (ENET), ignition on, enter IP and root password.',
+    'intro': 'Connect the laptop to the car via Ethernet (ENET), and turn the ignition on.',
     'confirm_uninstall': 'Really remove Android Auto from the NBT?',
     'confirm_reboot': 'Really reboot the head unit?',
     'done_install': ('Done. Now restart iDrive (the "Reboot head unit" button, or hold the power button for about '
                      '30 s). Then: MENU > Multimedia > Android Auto.'),
     'done_uninstall': 'Removed. Everything is gone after the next iDrive restart.',
     'rebooting': 'Rebooting the head unit (nbt_reset) ...',
+    'reboot_no_ssh': 'SSH is not available (%s); trying the gateway instead.',
     'reboot_no_bin': 'nbt_reset is not installed on the head unit yet, trying direct reset over ENET ...',
     'gateway_searching': 'Searching for the car\'s gateway (HSFZ) ...',
     'gateway_found': 'Gateway found: %s',
-    'gateway_none': 'No gateway found: check the ENET cable and ignition, or enter the SSH password.',
+    'gateway_none': 'No gateway found: check the ENET cable and ignition.',
     'reboot_via_gateway': 'Sending the reset through the gateway %s (directly from the laptop) ...',
     'rebooted': 'The head unit is rebooting.',
     'no_paramiko': 'The Python package "paramiko" is missing: pip install paramiko',
@@ -293,14 +292,16 @@ class Nbt:
                 if port != STICK_PORT:
                     raise
         except paramiko.AuthenticationException:
-            raise InstallError('Login failed: wrong user or password.')
+            raise InstallError('Login failed: this head unit does not take the usual root password. If it was '
+                               'changed, use the command line with --password.')
         except paramiko.SSHException as exc:
             if 'host key' in str(exc).lower():
                 raise InstallError('The NBT only offers ssh-rsa host keys, which paramiko %s no longer supports. '
                                    'Use paramiko 3.x: pip install "paramiko>=3.4,<4"' % paramiko.__version__)
             raise InstallError('SSH error: %s' % exc)
         except (socket.timeout, OSError) as exc:
-            raise InstallError('No connection to %s:%d (%s). Cable, IP address and ignition?' % (host, port, exc))
+            raise InstallError('No connection to %s on port %s (%s). Cable, IP address and ignition?'
+                               % (host, '%d or %d' % (port, STICK_PORT) if port == DEFAULT_PORT else port, exc))
         key = self.client.get_transport().get_remote_server_key()
         self.log('SSH %s@%s:%d  host key %s %s' % (user, host, port, key.get_name(),
                                                    hashlib.sha256(key.asbytes()).hexdigest()[:32]))
@@ -923,11 +924,15 @@ def run_cli(args):
         return
     if paramiko is None:
         sys.exit(tr('no_paramiko'))
-    password = None if args.key else getpass.getpass('%s %s@%s: ' % (tr('password'), args.user, args.host))
-    if args.cli == 'reboot' and not password and not args.key:
+    try:
+        nbt = Nbt(args.host, args.port, args.user, password=None if args.key else args.password, key_file=args.key,
+                  dry_run=args.dry_run)
+    except InstallError as exc:
+        if args.cli != 'reboot':
+            raise
+        print(tr('reboot_no_ssh') % exc)
         reboot(None, print, host=args.host)
         return
-    nbt = Nbt(args.host, args.port, args.user, password=password, key_file=args.key, dry_run=args.dry_run)
     try:
         if args.dry_run:
             print('DRY RUN: only commands that read are sent; everything else is printed')
@@ -955,6 +960,7 @@ def main():
     parser.add_argument('--host', default=DEFAULT_HOST)
     parser.add_argument('--port', type=int, default=DEFAULT_PORT)
     parser.add_argument('--user', default='root')
+    parser.add_argument('--password', default=DEFAULT_PASSWORD, help='only for a head unit whose password was changed')
     parser.add_argument('--output', help='logs: target zip file')
     parser.add_argument('--force', action='store_true', help='install: write every file, also the unchanged ones')
     parser.add_argument('--dry-run', action='store_true',

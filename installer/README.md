@@ -2,8 +2,8 @@
 
 Installs Android Auto on an original BMW NBT (QNX, coded with REMOTE_HMI and TERMINALUI active).
 Afterwards Android Auto is in <kbd>MENU</kbd> → **Multimedia** → **Android Auto** (in place of BMW's Online Entertainment
-row). The installer only needs SSH access to the NBT: IP address and root password. The password
-is not stored anywhere. Its window is in English.
+row). The installer only needs SSH access to the NBT: its IP address. The root password is the same
+on every NBT and built in. Its window is in English.
 
 ## First: SSH access
 
@@ -13,8 +13,7 @@ The stock NBT does not accept SSH logins, so SSH has to be unlocked once:
   works: test the connection afterwards, e.g. `ssh root@169.254.199.99`;
 - or yourself through the debug serial port: [upstream's guide](https://github.com/amoghmunikote/nbt-android-auto/blob/main/docs/SSH-ACCESS-SERIAL.md).
 
-The root password is given in this forum thread (about the NBT Evo in the Toyota Supra):
-[SSH access guide (supramkv.com)](https://www.supramkv.com/threads/ssh-access-guide-supra-nbtevo-headunit.24190/).
+The root password is `ts&SK412` on every NBT. If yours was changed, use the command line with `--password`.
 
 A USB file made with HU Tool (NBT-SSH) works too: its SSH answers on port `31`, which the installer tries by itself.
 
@@ -30,7 +29,7 @@ Unlocking SSH changes the head unit's configuration. Like everything here, you d
 2. Start the installer you [built](#building):
    - Windows: `NBT-Android-Auto-Installer.exe`
    - macOS: `NBT-Android-Auto-Installer.app`; the first time open it with right-click → Open (the app is not signed).
-3. Enter the IP address and the password, click **Install / Update**.
+3. Check the IP address, click **Install / Update**.
 4. Restart iDrive — click **Reboot head unit** or hold the power button for about 30 s.
 5. Plug the phone into the car's USB port: Android Auto comes up by itself with the ignition on; later open it from <kbd>MENU</kbd> → **Multimedia** → **Android Auto**. For calls, the phone and the car's Bluetooth pair by themselves; if they don't, pair them in iDrive.
 
@@ -81,7 +80,7 @@ python3 nbt_aa_installer.py --cli install
 
 The first line installs paramiko (version 4 no longer supports the NBT's old `ssh-rsa`), the second opens the window,
 the third installs from the terminal (`--slot a` / `--slot b` the slot);
-`--cli reboot` reboots the head unit (over SSH via `nbt_reset`, if no password is given or `nbt_reset` is not installed yet, it falls back to a direct HSFZ UDS 11 01 reset over ENET). The `payload/` folder must be next to the script.
+`--cli reboot` reboots the head unit (over SSH via `nbt_reset`, if SSH does not answer or `nbt_reset` is not installed yet, it falls back to a direct HSFZ UDS 11 01 reset over ENET). The `payload/` folder must be next to the script.
 
 ## Building
 
