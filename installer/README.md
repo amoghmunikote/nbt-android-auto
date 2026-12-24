@@ -11,7 +11,7 @@ The stock NBT does not accept SSH logins, so SSH has to be unlocked once:
 
 - with **FeatureInstaller**. It can take several attempts, and the last step sometimes reports errors although SSH
   works: test the connection afterwards, e.g. `ssh root@169.254.199.99`;
-- or yourself through the debug serial port: [upstream's guide](https://github.com/valinet/nbt-aacp/blob/main/docs/SSH-ACCESS-SERIAL.md).
+- or yourself through the debug serial port: [upstream's guide](https://github.com/amoghmunikote/nbt-android-auto/blob/main/docs/SSH-ACCESS-SERIAL.md).
 
 The root password is given in this forum thread (about the NBT Evo in the Toyota Supra):
 [SSH access guide (supramkv.com)](https://www.supramkv.com/threads/ssh-access-guide-supra-nbtevo-headunit.24190/).

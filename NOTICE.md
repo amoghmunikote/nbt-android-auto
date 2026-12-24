@@ -5,7 +5,7 @@ Third-party parts listed below keep their own licences.
 
 ## Authors
 
-- Copyright (C) 2026 Valentin Radu and the contributors of [nbt-aacp](https://github.com/valinet/nbt-aacp).
+- Copyright (C) 2026 Valentin Radu and the contributors of [nbt-aacp](https://github.com/amoghmunikote/nbt-android-auto).
 - Copyright (C) 2026 the NBT Android Auto contributors.
 - Copyright (c) 2026 nanaisu - [NBT-AAD](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto). Used here under the GPL
   by permission (upstream publishes it under PolyForm Noncommercial 1.0.0):

@@ -181,7 +181,7 @@
         <components>
           <label id="1028" model="1029" text="NBT Android Auto, Android Auto for BMW NBT"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <label id="1030" model="1031" text="&#169; 2026 Amogh Munikote and contributors."><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <label id="1032" model="1033" text="https://github.com/valinet/nbt-android-auto"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1032" model="1033" text="https://github.com/amoghmunikote/nbt-android-auto"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <label id="1034" model="1035" text="Free software under the GNU GPL v3."><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <label id="1040" model="1041" text="Slot A (in use):"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <label id="1042" model="1043" text="Slot B:"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>

@@ -72,7 +72,7 @@ ENGLISH = {
     144: 'About',
     145: 'NBT Android Auto, Android Auto for BMW NBT',
     146: '\u00a9 2026 Amogh Munikote and contributors.',
-    147: 'https://github.com/valinet/nbt-android-auto',
+    147: 'https://github.com/amoghmunikote/nbt-android-auto',
     148: 'Free software under the GNU GPL v3.',
     150: 'Reboot and use slot A',
     151: 'Reboot and use slot B',

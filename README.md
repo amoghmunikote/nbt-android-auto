@@ -87,7 +87,7 @@ matter). In coding tools the unit shows as **HU_NBT**.
   - a USB stick made with **HU Tool** (NBT-SSH). Its SSH answers on port `31`;
   - **FeatureInstaller** with a feature code;
   - the **debug serial port**
-    ([guide](https://github.com/valinet/nbt-aacp/blob/main/docs/SSH-ACCESS-SERIAL.md)).
+    ([guide](https://github.com/amoghmunikote/nbt-android-auto/blob/main/docs/SSH-ACCESS-SERIAL.md)).
 - [ ] A Windows laptop (a Mac or the plain Python script also work) and an **ENET cable** to the OBD port.
 - [ ] A well-charged car battery, or a charger.
 - [ ] **No other phone package** on the head unit. The installer stops if it finds one: remove it with its own
@@ -243,7 +243,7 @@ Logs can contain street names and device names, so look through them before post
 
 ## Credits and licences
 
-The Android Auto session, sound and microphone come from [valinet/nbt-aacp](https://github.com/valinet/nbt-aacp)
+The Android Auto session, sound and microphone come from [valinet/nbt-aacp](https://github.com/amoghmunikote/nbt-android-auto)
 (29b9e5f), which builds on [NBT-AAD](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto) by nanaisu.
 
 This project is free software under the **GNU General Public License v3.0** ([LICENSE](LICENSE)). Code from

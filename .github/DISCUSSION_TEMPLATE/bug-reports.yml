@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Before you report a bug, search the existing [bug reports](https://github.com/valinet/nbt-aacp/discussions/categories/bug-reports) and [issues](https://github.com/valinet/nbt-aacp/issues?q=is%3Aissue). If it is already reported, add your details there instead.
-        One bug per report. Confirmed bugs become issues. To report how a release works on your car as a whole, use [Compatibility Reports](https://github.com/valinet/nbt-aacp/discussions/new?category=compatibility-reports) instead.
+        Before you report a bug, search the existing [bug reports](https://github.com/amoghmunikote/nbt-android-auto/discussions/categories/bug-reports) and [issues](https://github.com/amoghmunikote/nbt-android-auto/issues?q=is%3Aissue). If it is already reported, add your details there instead.
+        One bug per report. Confirmed bugs become issues. To report how a release works on your car as a whole, use [Compatibility Reports](https://github.com/amoghmunikote/nbt-android-auto/discussions/new?category=compatibility-reports) instead.
         Do not post your VIN, phone numbers or other personal data.
 
   - type: dropdown
