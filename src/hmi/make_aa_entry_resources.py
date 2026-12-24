@@ -86,9 +86,9 @@ GERMAN = {
     # About (Settings, user 2026-12-06)
     144: 'Info',
     145: 'NBT Android Auto, Android Auto fuer BMW NBT',
-    146: '\u00a9 2026 Valentin Radu. Alle Rechte vorbehalten.',
+    146: '\u00a9 2026 Valentin Radu und Mitwirkende.',
     147: 'https://github.com/valinet/nbt-aacp',
-    148: 'Freie Software, nur nicht-kommerzielle Nutzung.',
+    148: 'Freie Software unter der GNU GPL v3.',
     150: 'Neu starten und Slot A verwenden',
     151: 'Neu starten und Slot B verwenden',
     152: 'Head Unit neu starten und Slot A verwenden?',
@@ -168,9 +168,9 @@ ENGLISH = {
     # About (Settings, user 2026-12-06; 145..148 the user's words, 2026-12-07)
     144: 'About',
     145: 'NBT Android Auto, Android Auto for BMW NBT',
-    146: '\u00a9 2026 Valentin Radu. All rights reserved.',
+    146: '\u00a9 2026 Valentin Radu and contributors.',
     147: 'https://github.com/valinet/nbt-aacp',
-    148: 'This is free software, non-commercial use only.',
+    148: 'Free software under the GNU GPL v3.',
     150: 'Reboot and use slot A',
     151: 'Reboot and use slot B',
     152: 'Reboot head unit and use slot A?',

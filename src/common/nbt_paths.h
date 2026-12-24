@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only OR PolyForm-Noncommercial-1.0.0
+// SPDX-License-Identifier: GPL-3.0-only
 /* nbt_paths.h: every file the head unit programs use to talk to each other and to keep settings. A path is named here
  * once; C and C++ sources use the name. The shell scripts in src/service and the installer spell them out: search for
  * the path there too when one changes. */

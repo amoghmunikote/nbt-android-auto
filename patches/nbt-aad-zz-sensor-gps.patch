@@ -3,7 +3,7 @@ car-gps-off). Channel 1 then declares LOCATION, NIGHT_MODE and DRIVING_STATUS an
 and AASession::postLocation (aa_video_capture.cpp, from the plugin's /fs/ram3/nbt-aa-gps) goes to the phone as a
 LOCATION event once it has started that sensor. Unset, the ServiceDiscoveryResponse, the sensor answers and events
 are as before. Rainer Tok's (Metsavend, discussion 56, 2026-12-14), here behind the flag.
-Upstream: https://github.com/Sq00ky/Supra-iDrive6-Android-Auto commit 41975f2 (PolyForm Noncommercial 1.0.0).
+Upstream: https://github.com/Sq00ky/Supra-iDrive6-Android-Auto commit 41975f2 (GPL-3.0 here, by permission).
 
 diff --git a/milestone-7/src/aa_session.cpp b/milestone-7/src/aa_session.cpp
 index f6a669d..daf5969 100644

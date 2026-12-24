@@ -3,8 +3,8 @@
  * native_service calls it as --switch-aa <bus> <device> and --capture-video <bus> <device> (the live session, built
  * with -DNBT_AA_CAPTURE, see aa_video_capture.cpp).
  * Control-transfer implementation adapted from NBT-AAD usb_direct.cpp.
- * SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
- * Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
+ * SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
  * --query sends GET_PROTOCOL only. --switch-aa also sends identity + START once.
  * --version sends one AA version request and reads its response, without TLS.
  * --tls-inspect adds one fresh ClientHello, records the public server flight,

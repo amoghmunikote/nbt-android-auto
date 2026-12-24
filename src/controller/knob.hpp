@@ -7,7 +7,7 @@
 //
 // Observe-only: it registers one DSI client on the MOST server and receives COPIES of the controller's status messages
 // (FBlock 0xE5). Nothing is ever sent to the controller or any other function block; the HMI keeps receiving every event.
-// The MOST/DSI client and the decoder are the NBT-AAD reference code (src/platform, PolyForm Noncommercial,
+// The MOST/DSI client and the decoder are the NBT-AAD reference code (src/platform, GPL-3.0,
 // notices kept), adapted for this NBT: libsys_dsi_colibry.so.3, MOSTSubSystemIntel.DSYSMOSTServer 4.4.
 //
 // Mapping wanted by the user:

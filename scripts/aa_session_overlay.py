@@ -2,8 +2,8 @@
 
 These changes are for our Mbed TLS port. Fail closed if upstream text changes.
 Derived from NBT-AAD, Copyright (c) 2026 nanaisu.
-SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
 """
 
 

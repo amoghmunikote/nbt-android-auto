@@ -1,29 +1,19 @@
 # Notices
 
-Two licences apply, by file. A file's `SPDX-License-Identifier` line decides where it has one.
+This project is licensed under the GNU General Public License version 3 ([LICENSE](LICENSE)), `GPL-3.0-only`.
+Third-party parts listed below keep their own licences.
 
-## GPLv3 parts
+## Authors
 
-Licensed under the GNU General Public License version 3 ([LICENSE](LICENSE)): the files marked `GPL-3.0-only`.
-Copyright (C) 2026 Valentin Radu and the contributors of [nbt-aacp](https://github.com/valinet/nbt-aacp).
-
-## PolyForm Noncommercial parts
-
-Licensed under the PolyForm Noncommercial License 1.0.0
-([text](src/android_auto/LICENSE.NBT-AAD.md)): the files marked `PolyForm-Noncommercial-1.0.0`, and the files of
-nbt-aacp without an SPDX line, as in that project.
-
-Required Notice: Copyright (c) 2026 the NBT Android Auto contributors
-
-From NBT-AAD by nanaisu, <https://github.com/Sq00ky/Supra-iDrive6-Android-Auto>, under the same licence:
-
-- `src/platform/`
-- `src/android_auto/aa_cryptor.hpp`, `aa_cryptor_mbedtls.cpp`, `oneplus_aoa.c`, `tls_usb_probe.cpp`
-- `src/service/accessory_window.c`
-- the Android Auto protocol core, which the build fetches at commit `41975f2` and changes with
-  `scripts/aa_session_overlay.py` and `patches/`; it is part of the `nbt_androidauto` binary
-
-Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
+- Copyright (C) 2026 Valentin Radu and the contributors of [nbt-aacp](https://github.com/valinet/nbt-aacp).
+- Copyright (C) 2026 the NBT Android Auto contributors.
+- Copyright (c) 2026 nanaisu - [NBT-AAD](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto). Used here under the GPL
+  by permission (upstream publishes it under PolyForm Noncommercial 1.0.0):
+  - `src/platform/`
+  - `src/android_auto/aa_cryptor.hpp`, `aa_cryptor_mbedtls.cpp`, `oneplus_aoa.c`, `tls_usb_probe.cpp`
+  - `src/service/accessory_window.c`
+  - the Android Auto protocol core, which the build fetches at commit `41975f2` and changes with
+    `scripts/aa_session_overlay.py` and `patches/`; it is part of the `nbt_androidauto` binary
 
 ## Fetched by the build, not in this repository
 

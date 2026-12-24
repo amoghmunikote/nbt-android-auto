@@ -1,5 +1,5 @@
 NBT-AAD patch: optional video frame rate override (NBT_VID_FPS=60|30) for the main display.
-Upstream: https://github.com/Sq00ky/Supra-iDrive6-Android-Auto commit 41975f2 (PolyForm Noncommercial 1.0.0).
+Upstream: https://github.com/Sq00ky/Supra-iDrive6-Android-Auto commit 41975f2 (GPL-3.0 here, by permission).
 Apply inside the upstream checkout after nbt-aad-sdr_builder-pixel-aspect.patch: git apply <this file>
 
 diff --git a/milestone-7/src/sdr_builder.cpp b/milestone-7/src/sdr_builder.cpp

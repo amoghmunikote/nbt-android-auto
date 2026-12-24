@@ -33,7 +33,7 @@ settings, and the slots `slot-a/` and `slot-b/`, each a complete version) and `/
 | `cluster/` | `nbt_cluster`: guidance in the instrument cluster and head-up display. |
 | `video/` | `nbt_decoder`: H.264 to iDrive's screen, and the overlays. |
 | `hmi/` | The iDrive plugin, its loader and `reboot/` (`nbt_reset`). |
-| `platform/` | MOST/DSI client and controller decoding from NBT-AAD (PolyForm Noncommercial, notices kept). |
+| `platform/` | MOST/DSI client and controller decoding from NBT-AAD (GPL-3.0 by permission, copyright notices kept). |
 
 Build and development scripts are in
 [scripts/](../scripts), the installer in [installer/](../installer).

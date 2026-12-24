@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
 // Bounded TLS/discovery-request adapter. No capabilities or media advertised.
 #include "tls_usb_probe.h"
 #include "aa_cryptor.hpp"

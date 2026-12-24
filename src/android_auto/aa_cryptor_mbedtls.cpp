@@ -1,6 +1,6 @@
-﻿// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+﻿// SPDX-License-Identifier: GPL-3.0-only
 // AACryptor interface: Copyright (c) 2026 nanaisu - NBT-AAD
-// Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
+// Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
 // New backend: bounded memory BIOs, TLS 1.2, the phone's certificate is logged but accepted whatever it is.
 // No embedded keys and no system TLS library replacement.
 #include "aa_cryptor.hpp"

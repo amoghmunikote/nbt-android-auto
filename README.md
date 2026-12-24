@@ -9,7 +9,7 @@
 Plug your phone into the car's USB port and Android Auto starts by itself: full screen, sound through the car's
 speakers, driven by the iDrive controller, with navigation in your instrument cluster.
 
-[![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%20%2B%20GPL--3.0-blue)](NOTICE.md)
+[![License](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 [![Head unit](https://img.shields.io/badge/head%20unit-NBT%20(iDrive%204)-1c69d4)](#compatibility)
 [![Connection](https://img.shields.io/badge/connection-USB-3ddc84)](#usb-and-bluetooth)
 
@@ -264,7 +264,7 @@ Logs can contain street names and device names, so look through them before post
 The Android Auto session, sound and microphone come from [valinet/nbt-aacp](https://github.com/valinet/nbt-aacp)
 (29b9e5f), which builds on [NBT-AAD](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto) by nanaisu.
 
-Parts are **GPL-3.0** and parts **PolyForm Noncommercial**, so **commercial use is not allowed**. See
-[NOTICE.md](NOTICE.md) for which files fall under which.
+This project is free software under the **GNU General Public License v3.0** ([LICENSE](LICENSE)). Code from
+NBT-AAD is included under the GPL by permission. See [NOTICE.md](NOTICE.md) for authors and third-party parts.
 
 Android Auto is a trademark of Google LLC. BMW and iDrive are trademarks of BMW AG.

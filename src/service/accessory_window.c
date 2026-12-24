@@ -1,7 +1,7 @@
 /* Temporary QNX path-space lease for a controlled phone reconnect.
  * Resource-manager technique adapted from NBT-AAD usb_direct.cpp.
- * SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
- * Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
+ * SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
  * No file modification, USB requests, endpoint reads or service termination.
  */
 #include <sys/dispatch.h>
